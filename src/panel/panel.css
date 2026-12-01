@@ -1,0 +1,204 @@
+:root {
+  /* State colours: the frame variables carry none (SRS OI-12). */
+  --pc-working: #4c7dff;
+  --pc-attention: #f5a524;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  font: 13px var(--orca-font-sans, system-ui, sans-serif);
+  color: var(--orca-foreground);
+  background: var(--orca-background);
+  -webkit-font-smoothing: antialiased;
+}
+
+.bar {
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--orca-border);
+}
+
+footer.bar {
+  border-top: 1px solid var(--orca-border);
+  border-bottom: 0;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--orca-muted-foreground);
+}
+
+.count,
+.hint {
+  font-size: 11px;
+  color: var(--orca-muted-foreground);
+}
+
+.hint {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.icon-button {
+  min-width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--orca-muted-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.icon-button.zoom {
+  width: 44px;
+  font: 11px var(--orca-font-mono, ui-monospace, monospace);
+}
+
+.icon-button:hover {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+
+.icon-button:focus-visible,
+.tile:focus-visible {
+  outline: 2px solid var(--orca-ring);
+  outline-offset: 1px;
+}
+
+.board {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  touch-action: none;
+  background-color: var(--orca-card);
+  background-image: radial-gradient(color-mix(in srgb, var(--orca-foreground) 8%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.layer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 4000px;
+  height: 4000px;
+  transform-origin: 0 0;
+}
+
+.tile {
+  position: absolute;
+  width: 72px;
+  height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: grab;
+  user-select: none;
+}
+
+.tile.dragging {
+  z-index: 10;
+  cursor: grabbing;
+  transform: scale(1.06);
+}
+
+.tile.disabled {
+  opacity: 0.55;
+}
+
+.avatar {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--orca-foreground) 12%, transparent);
+}
+
+.avatar canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.tile:hover .avatar {
+  filter: brightness(1.12);
+}
+
+.dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--orca-card);
+}
+
+.dot.working {
+  background: var(--pc-working);
+}
+
+.dot.attention {
+  background: var(--pc-attention);
+}
+
+.name {
+  max-width: 68px;
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notice {
+  position: absolute;
+  inset: auto 12px 12px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--orca-border);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile.dragging {
+    transform: none;
+  }
+}
