@@ -1,4 +1,4 @@
 node_modules/
 .orca/
-.claude/settings.local.json
+.claude/
 dist/
