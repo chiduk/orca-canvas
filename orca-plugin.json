@@ -22,6 +22,9 @@
         "action": "sidebar.left.toggle"
       }
     ],
+    "keybindings": [
+      { "command": "canvas.toggleProjectList", "key": "Mod+Shift+B" }
+    ],
     "events": [
       { "on": "agent.status.changed" },
       { "on": "workspace.created" },

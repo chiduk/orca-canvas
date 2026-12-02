@@ -4,7 +4,8 @@ An Orca plugin that shows your projects as pixel-art avatars on a canvas you arr
 with each agent's status and latest message.
 
 It is a right-sidebar panel. Plugins cannot replace Orca's left project list, so the panel has a
-button (and the command **Project Canvas: Toggle Orca project list**) that toggles it.
+button (and the command **Project Canvas: Toggle Orca project list**, shortcut **Mod+Shift+B** —
+⌘⇧B on macOS, Ctrl+Shift+B elsewhere) that toggles it.
 
 Requires Orca 1.4.260 or newer (`project.list`, `workspace.list` status and `agents.list` by
 workspace arrived in host API 1.7–1.10).
