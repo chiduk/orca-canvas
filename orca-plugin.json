@@ -4,46 +4,56 @@
   "id": "project-canvas",
   "name": "Project Canvas",
   "version": "0.1.0",
-  "description": "Your projects as pixel-art avatars on a canvas you arrange and group, with each agent's latest message.",
+  "description": "See your projects as avatars on a free-form canvas: drag, group, and watch what each agent is doing.",
   "license": "MIT",
-  "engines": {
-    "orca": ">=1.4.260"
-  },
+  "engines": { "orca": ">=1.4.260" },
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
     "panels": [
-      {
-        "id": "canvas",
-        "title": "Project Canvas",
-        "icon": "blocks",
-        "entry": "src/panel/index.html",
-        "ui": "html"
-      }
+      { "id": "canvas", "title": "Project Canvas", "icon": "layers", "entry": "dist/panel.html", "ui": "html" }
     ],
     "commands": [
       {
-        "id": "toggleProjectList",
-        "title": "Project Canvas: Show or hide the project list",
+        "id": "canvas.toggleProjectList",
+        "title": "Project Canvas: Toggle Orca project list",
+        "when": "global",
         "action": "sidebar.left.toggle"
       }
     ],
+    "events": [
+      { "on": "agent.status.changed" },
+      { "on": "workspace.created" },
+      { "on": "workspace.removed" }
+    ],
     "settings": [
       {
-        "key": "bubbles",
+        "key": "bubbleMode",
         "title": "Message bubbles",
-        "description": "Which projects show their agent's latest message above the avatar.",
+        "description": "Which projects show their agent's latest message.",
         "type": "string",
         "default": "active",
         "enum": ["active", "all", "off"],
-        "enumLabels": ["Working, waiting, hovered or open", "All", "Off"]
+        "enumLabels": ["Active", "All", "Off"]
       },
+      { "key": "talkAnimation", "title": "Animate agent-to-agent messages", "type": "boolean", "default": true },
       {
-        "key": "talkAnimation",
-        "title": "Animate messages between sessions",
+        "key": "readTerminalOutput",
+        "title": "Read terminal output for message bubbles",
+        "description": "Text stays on this computer and is never saved.",
         "type": "boolean",
         "default": true
+      },
+      { "key": "showHiddenProjects", "title": "Show projects hidden in Orca", "type": "boolean", "default": false },
+      {
+        "key": "orphanRetentionDays",
+        "title": "Remember missing projects for (days)",
+        "description": "How long a project's place is kept after it disappears, for example while its host is offline.",
+        "type": "integer",
+        "default": 30,
+        "minimum": 1,
+        "maximum": 365
       }
     ]
   },

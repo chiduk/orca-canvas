@@ -1,0 +1,747 @@
+/* Canvas view (design §10.5): board, tiles, groups, folders, bubbles, selection bar, menu, picker.
+   Colours: --orca-* variables, color-mix() over them, the two --pc-* state colours from base.css,
+   and avatar palette values set inline by avatars.ts. Elevation: border · soft shadow (dragged
+   tile) · floating (bubble, selection bar, menu, picker — one shared shadow,
+   `0 12px 32px rgb(0 0 0 / 0.3)`). Sizes 13 / 12 / 11 px. Fills mix over --orca-background; the
+   frame and marquee tints are translucent ::before layers with `opacity` (fix pass 2). Decorations
+   (marquee, ghost, slot) sit above frames and below tiles in the DOM. */
+
+/* --- board -------------------------------------------------------------------------------- */
+
+.board {
+  position: relative;
+  overflow: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  background-color: var(--orca-background);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--orca-foreground) 9%, var(--orca-background)) 1px,
+    var(--orca-background) 1px
+  );
+  background-size: var(--pc-grid, 16px) var(--pc-grid, 16px);
+  background-attachment: local;
+}
+
+.board:focus-visible {
+  outline-offset: -2px;
+}
+
+.sizer {
+  position: relative;
+}
+
+.layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+/* Canvas (0,0), inset inside the layer so group headers and bubbles above the top row are on the
+   canvas (fix pass 1, F2-1). left/top are set from the constants in viewport.ts. */
+.origin {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* --- tiles -------------------------------------------------------------------------------- */
+
+.tile-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 72px;
+  height: 84px;
+}
+
+.tile-slot.dragging {
+  z-index: 4;
+}
+
+.tile {
+  width: 72px;
+  height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.tile[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* Selected: border and a faint neutral fill, never a colour (FR-CANVAS-07 rule). */
+.tile.selected,
+.tile.marquee {
+  background: color-mix(in srgb, var(--orca-foreground) 6%, var(--orca-background));
+  box-shadow: inset 0 0 0 1.5px var(--orca-muted-foreground);
+}
+
+.tile-avatar {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 48px;
+  height: 48px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--orca-foreground) 10%, var(--orca-background));
+}
+
+.tile:hover .tile-avatar {
+  filter: brightness(1.12);
+}
+
+.tile.open .tile-avatar {
+  border-color: var(--orca-foreground);
+  box-shadow: 0 0 0 1px var(--orca-foreground);
+}
+
+.tile-label {
+  max-width: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.tile-name,
+.tile-host {
+  max-width: 68px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile-name {
+  color: color-mix(in srgb, var(--orca-foreground) 80%, var(--orca-background));
+}
+
+.tile.open .tile-name {
+  color: var(--orca-foreground);
+  font-weight: 500;
+}
+
+/* Before the first snapshot there is no name (G6). */
+.tile-name.placeholder {
+  width: 44px;
+  height: 8px;
+  margin-top: 3px;
+  border-radius: 4px;
+  background: var(--orca-muted);
+}
+
+.tile-host {
+  color: var(--orca-muted-foreground);
+}
+
+/* Status dot: same place and shape on every avatar; attention adds a ring outside a 2 px gap so
+   the two states differ by shape as well as colour (A5). */
+.dot {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--orca-background);
+}
+
+.dot.working {
+  background: var(--pc-working);
+}
+
+.dot.attention {
+  background: var(--pc-attention);
+  box-shadow: 0 0 0 1.5px var(--pc-attention);
+}
+
+.tile-slot.dragging .tile {
+  transform: scale(1.06) rotate(-2deg);
+  cursor: grabbing;
+}
+
+.tile-slot.dragging .tile-avatar {
+  box-shadow: 0 10px 24px rgb(0 0 0 / 0.35);
+}
+
+.pencil {
+  position: absolute;
+  top: 12px;
+  min-width: 24px;
+  min-height: 24px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--orca-border);
+  background: var(--orca-background);
+}
+
+.open-feedback {
+  position: absolute;
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 168px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--orca-muted-foreground);
+}
+
+.open-feedback.error {
+  color: var(--orca-destructive);
+}
+
+.open-feedback .text-button {
+  min-height: 24px;
+  font-size: 11px;
+}
+
+/* --- bubbles (FR-BUBBLE-01) --------------------------------------------------------------- */
+
+.bubble {
+  position: absolute;
+  z-index: 2;
+  bottom: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 120px;
+  padding: 5px 8px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--orca-border);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: inherit;
+  border-right: 1px solid var(--orca-border);
+  border-bottom: 1px solid var(--orca-border);
+  transform: rotate(45deg);
+}
+
+/* The pointer-over tile's bubble is on top. The slot itself is raised: a positioned slot with a
+   z-index is its own stacking context, so only its z-index competes with the other bubbles. */
+.tile-slot.raised {
+  z-index: 3;
+}
+
+.bubble.attention {
+  background: color-mix(in srgb, var(--pc-attention) 14%, var(--orca-popover));
+  border-color: color-mix(in srgb, var(--pc-attention) 45%, var(--orca-background));
+}
+
+.bubble.attention::after {
+  border-color: color-mix(in srgb, var(--pc-attention) 45%, var(--orca-background));
+}
+
+.bubble-meta {
+  display: block;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--orca-muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bubble-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* --- groups (FR-GROUP-03) ----------------------------------------------------------------- */
+
+.group {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 1px dashed color-mix(in srgb, var(--orca-foreground) 16%, var(--orca-background));
+  border-radius: 14px;
+  /* Presses on the frame body reach the board (area select); only the header is interactive. */
+  pointer-events: none;
+  transition: border-color 120ms ease;
+}
+
+/* The tint is a translucent layer, so the dot grid and an overlapped frame's header show through. */
+.group::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--orca-foreground);
+  opacity: 0.02;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.group.drop {
+  border-style: solid;
+  border-color: var(--orca-muted-foreground);
+}
+
+.group.drop::before {
+  opacity: 0.05;
+}
+
+.group-head {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 6px;
+  /* Positioned so it paints above the frame's ::before tint. */
+  position: relative;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.group-title {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--orca-foreground) 80%, var(--orca-background));
+}
+
+.group-count {
+  font-size: 11px;
+  color: var(--orca-muted-foreground);
+}
+
+.group-button {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 4px;
+}
+
+.rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--orca-input);
+  border-radius: 4px;
+  background: var(--orca-background);
+  color: var(--orca-foreground);
+  font: 12px var(--pc-font);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* --- folder tiles (FR-GROUP-04) ----------------------------------------------------------- */
+
+.folder-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 80px;
+  height: 96px;
+}
+
+.folder-slot .rename-input {
+  position: absolute;
+  left: -20px;
+  top: 62px;
+  width: 120px;
+}
+
+.folder {
+  position: relative;
+  width: 80px;
+  height: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.folder-stack {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--orca-foreground) 12%, var(--orca-background));
+  background: color-mix(in srgb, var(--orca-foreground) 6%, var(--orca-background));
+}
+
+.folder.drop .folder-stack {
+  border-color: var(--orca-muted-foreground);
+  box-shadow: 0 0 0 1.5px var(--orca-muted-foreground);
+}
+
+.mini {
+  display: block;
+  padding: 2px;
+  border-radius: 4px;
+}
+
+.folder .dot {
+  right: 10px;
+  top: 0;
+}
+
+.folder-label {
+  max-width: 76px;
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--orca-foreground) 80%, var(--orca-background));
+}
+
+/* --- area select (FR-CANVAS-08) ----------------------------------------------------------- */
+
+.marquee {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 1px solid var(--orca-muted-foreground);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.marquee::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--orca-foreground);
+  opacity: 0.04;
+}
+
+/* --- drag cues (mockup: origin ghost, landing slot) ---------------------------------------- */
+
+.tile-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 72px;
+  height: 84px;
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+.landing-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 72px;
+  height: 84px;
+  border: 1.5px dashed var(--orca-muted-foreground);
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+/* --- floating: selection bar, menu, picker ------------------------------------------------ */
+
+.primary-button {
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--orca-primary);
+  color: var(--orca-primary-foreground);
+  font: 500 12px var(--pc-font);
+  cursor: pointer;
+}
+
+.primary-button .shortcut {
+  font: 11px var(--pc-font-mono);
+  opacity: 0.7;
+}
+
+.selection-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--orca-border);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.selection-count {
+  margin-right: 6px;
+  color: var(--orca-muted-foreground);
+}
+
+.menu {
+  position: absolute;
+  z-index: 10;
+  min-width: 196px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--orca-border);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3);
+  animation: pc-float-in 120ms ease-out;
+}
+
+.menu-item {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: 13px var(--pc-font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item:hover,
+.menu-item:focus {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+
+.menu-item[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.menu-item svg,
+.menu-shortcut {
+  margin-left: auto;
+}
+
+.menu-shortcut {
+  font: 11px var(--pc-font-mono);
+  color: var(--orca-muted-foreground);
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--orca-border);
+}
+
+.picker {
+  position: absolute;
+  z-index: 11;
+  left: 16px;
+  right: 16px;
+  top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--orca-border);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3);
+  animation: pc-float-in 120ms ease-out;
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.picker-preview .avatar {
+  display: block;
+  width: 40px;
+  height: 40px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--orca-border);
+}
+
+.picker-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.picker-title {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-current {
+  font-size: 11px;
+  color: var(--orca-muted-foreground);
+}
+
+.picker-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--orca-muted-foreground);
+}
+
+.picker-sprites {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.picker-sprite {
+  min-width: 24px;
+  min-height: 24px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--orca-border);
+  border-radius: 9px;
+  background: none;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.picker-sprite .avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 5px;
+}
+
+.picker-row,
+.picker-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.picker-row {
+  flex-wrap: wrap;
+}
+
+.picker-swatch {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--orca-border);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.picker-chip {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.picker-sprite[aria-pressed="true"],
+.picker-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--orca-foreground);
+}
+
+@keyframes pc-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+/* --- reduced motion: per element, no global rule (§10.5) ---------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    transition: none;
+  }
+
+  .tile-slot.dragging .tile {
+    transform: none;
+  }
+
+  .group,
+  .group::before {
+    transition: none;
+  }
+
+  .menu,
+  .picker {
+    animation: none;
+  }
+}

@@ -1,0 +1,247 @@
+/* List view (design §11, FR-LIST-01..03). Every selector is scoped under .list so nothing here
+   reaches the canvas, and canvas.css rules for shared class names (.avatar, .dot) are overridden
+   where the list needs its own geometry. Colours: --orca-* and the --pc-* state colours only (SC9).
+   --pc-list-row-h and --pc-list-avatar are set from constants.ts by list/index.ts. */
+
+.list {
+  position: relative;
+  overflow: auto;
+  padding: 6px 8px 12px;
+  font: 13px var(--pc-font);
+  color: var(--orca-foreground);
+}
+
+.list:focus {
+  outline: none;
+}
+
+/* --- sections --------------------------------------------------------------------------- */
+
+.list .list-section {
+  margin: 0;
+}
+
+.list .list-section + .list-section .list-title {
+  padding-top: 10px;
+}
+
+.list .list-title {
+  margin: 0;
+  padding: 6px 8px 4px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--orca-muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+}
+
+.list .list-title[tabindex] {
+  cursor: grab;
+}
+
+.list .list-title:focus-visible {
+  outline: 2px solid var(--orca-ring);
+  outline-offset: -2px;
+}
+
+.list .list-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* --- rows (PG7: transparent, hover accent, current = accent + marker) -------------------- */
+
+.list .list-item {
+  position: relative;
+}
+
+.list .row {
+  position: relative;
+  width: 100%;
+  height: var(--pc-list-row-h, 32px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--orca-foreground);
+  font: 13px var(--pc-font);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: background-color 120ms ease;
+}
+
+.list .row:hover {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+
+.list .row[aria-current="true"] {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+
+.list .row[aria-current="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--orca-foreground);
+}
+
+.list .row[aria-disabled="true"] {
+  cursor: default;
+}
+
+.list .row:focus-visible {
+  outline: 2px solid var(--orca-ring);
+  outline-offset: -2px;
+}
+
+.list .row.dragging {
+  opacity: 0.5;
+}
+
+.list .avatar {
+  position: static;
+  flex: none;
+  width: var(--pc-list-avatar, 22px);
+  height: var(--pc-list-avatar, 22px);
+  padding: 2px;
+  border-radius: 5px;
+}
+
+.list .row-name {
+  flex: none;
+  max-width: 60%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list .row-name.placeholder {
+  width: 72px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--orca-muted);
+}
+
+.list .row-host {
+  flex: none;
+  font-size: 11px;
+  color: var(--orca-muted-foreground);
+}
+
+.list .row-message {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--orca-muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list .row-fill {
+  flex: 1;
+}
+
+/* Leaves room for the avatar button that sits over the row's right edge. */
+.list .list-item.has-pencil .row {
+  padding-right: 36px;
+}
+
+/* --- status dot (A5: shape differs, not only colour) ------------------------------------ */
+
+.list .dot {
+  position: static;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.list .dot.working {
+  background: var(--pc-working);
+}
+
+/* attention: filled circle with a 2 px ring gap */
+.list .dot.attention {
+  background: var(--pc-attention);
+  outline: 1.5px solid var(--pc-attention);
+  outline-offset: 2px;
+  margin: 0 3px;
+}
+
+/* --- change-avatar button: shown on hover / focus --------------------------------------- */
+
+.list .row-avatar-button {
+  position: absolute;
+  right: 4px;
+  top: calc((var(--pc-list-row-h, 32px) - 26px) / 2);
+  opacity: 0;
+}
+
+.list .list-item:hover .row-avatar-button,
+.list .list-item:focus-within .row-avatar-button {
+  opacity: 1;
+}
+
+.list .row-avatar-button:focus-visible {
+  outline: 2px solid var(--orca-ring);
+  outline-offset: -2px;
+}
+
+/* --- open feedback (same strings as the canvas) ----------------------------------------- */
+
+.list .row-feedback {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 8px 4px 38px;
+  font-size: 11px;
+  color: var(--orca-muted-foreground);
+}
+
+.list .row-feedback.error {
+  color: var(--orca-destructive);
+}
+
+/* --- drag insertion line ---------------------------------------------------------------- */
+
+.list .list-drop-line {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: var(--orca-ring);
+  pointer-events: none;
+}
+
+.list.dragging,
+.list.dragging .row,
+.list.dragging .list-title {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list .row {
+    transition: none;
+  }
+}

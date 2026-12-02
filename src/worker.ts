@@ -1,143 +1,58 @@
-// The plugin worker (SRS §3.2): reads projects, workspaces and status from Orca and answers the
-// panel. It never writes the layout; the panel owns `canvas.v1`.
+// The plugin worker (SRS §3.2, design §7.1): a thin adapter from Orca's worker API to the core in
+// src/worker/core.ts. It never writes the layout; the panel owns `canvas.v1`. No state survives
+// outside createCanvasWorker: a restarted worker rebuilds from the host (W8, R2).
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { OpenResult, ProjectView, Snapshot } from './protocol'
-import {
-  aggregateStatus,
-  keyString,
-  normalizeHostId,
-  representativeWorkspace,
-  type ProjectKey,
-  type WorkspaceForOpen
-} from './shared/canvas-model'
+import { systemClock } from './shared/clock'
+import { createCanvasWorker } from './worker/core'
+import type { CanvasWorker, WorkerDeps } from './worker/deps'
 
-type ProjectRow = {
-  id: string
-  name: string
-  kind: 'git' | 'folder'
-  hostId: string | null
-  path: string
-  hidden?: boolean
-}
-type WorkspaceRow = {
-  id: string
-  name: string
-  projectId?: string | null
-  hostId: string | null
-  status?: { state: string; unread: boolean; lastActivityAt: number | null }
+// Methods newer than the installed typings are called loosely; the core guards each one with
+// `has(name)`, the granted capabilities and `api.minor` first (host-client.ts).
+type LooseCaller = {
+  call(name: string, params?: unknown, options?: { signal?: AbortSignal }): Promise<unknown>
 }
 
-// Installed typings follow the running Orca; methods newer than it are typed here and guarded
-// with `orca.host.has` before each call.
-type LooseHost = { call(name: string, params?: unknown): Promise<unknown> }
-
-const LEASE_MS = 60_000
+let worker: CanvasWorker | null = null
 
 export default function activate(orca: OrcaWorkerApi): void {
-  const host = orca.host as unknown as LooseHost
-  let rev = 0
-  let openTargets = new Map<string, string>()
+  const loose = orca.host as unknown as LooseCaller
+  const deps: WorkerDeps = {
+    api: { major: orca.api.major, minor: orca.api.minor },
+    granted: orca.grantedCapabilities,
+    has: (method) => orca.host.has(method),
+    call: (method, params, options) => loose.call(method, params, options),
+    post: (event, payload) => orca.panels.post(event, payload),
+    readSettings: () => orca.settings.get(),
+    log: (line) => orca.log(line),
+    clock: systemClock,
+    random: () => Math.random()
+  }
+  const core = createCanvasWorker(deps)
+  worker = core
+  // `orca plugin dev request` has no panel; its requests share the id 'dev'.
+  const panelId = (context: { panel?: { id?: string } } | undefined) => context?.panel?.id ?? 'dev'
 
-  async function snapshot(): Promise<Snapshot> {
-    const has = (name: string) => orca.host.has(name as Parameters<typeof orca.host.has>[0])
-    const features: Snapshot['features'] = {
-      open: has('workspace.open'),
-      agents: has('agents.list'),
-      terminal: has('terminal.read'),
-      leftSidebarToggle: has('commands.run'),
-      talkSource: 'none'
-    }
-    if (!has('project.list')) {
-      orca.log('project.list is missing: Orca 1.4.259 or newer is needed')
-      return { rev: ++rev, fetchedAt: Date.now(), projects: [], truncated: true, messages: [], features }
-    }
+  orca.panels.handle('canvas.snapshot', (_input, context) => core.snapshot(panelId(context)))
+  orca.panels.handle('canvas.watch', (input, context) => core.watch(panelId(context), input))
+  orca.panels.handle('canvas.open', (input) => core.open(input))
+  orca.panels.handle('canvas.toggleLeftSidebar', () => core.toggleLeftSidebar())
 
-    const projectResult = (await host.call('project.list', {})) as {
-      projects: ProjectRow[]
-      truncated: boolean
-    }
-    const withStatus = orca.api.minor >= 7
-    const workspaceResult = (await host.call(
-      'workspace.list',
-      withStatus ? { includeStatus: true } : {}
-    )) as { workspaces: WorkspaceRow[]; truncated: boolean; statusTruncated?: boolean }
+  orca.events.on('agent.status.changed', (payload) => core.onEvent('agent.status.changed', payload))
+  orca.events.on('workspace.created', (payload) => core.onEvent('workspace.created', payload))
+  orca.events.on('workspace.removed', (payload) => core.onEvent('workspace.removed', payload))
 
-    const byProject = new Map<string, WorkspaceRow[]>()
-    for (const workspace of workspaceResult.workspaces) {
-      if (!workspace.projectId) continue
-      const id = keyString({ hostId: normalizeHostId(workspace.hostId), projectId: workspace.projectId })
-      const list = byProject.get(id) ?? []
-      list.push(workspace)
-      byProject.set(id, list)
-    }
-
-    const nextTargets = new Map<string, string>()
-    const projects: ProjectView[] = projectResult.projects.map((row) => {
-      const key: ProjectKey = { hostId: normalizeHostId(row.hostId), projectId: row.id }
-      const workspaces = byProject.get(keyString(key)) ?? []
-      const candidates: WorkspaceForOpen[] = workspaces.map((w) => ({
-        id: w.id,
-        name: w.name,
-        state: w.status?.state ?? null,
-        lastActivityAt: w.status?.lastActivityAt ?? null,
-        needsPerson: false
-      }))
-      const target = representativeWorkspace(candidates)
-      if (target) nextTargets.set(keyString(key), target.id)
-      const statusKnown = withStatus && !workspaceResult.statusTruncated
-      return {
-        ...key,
-        name: row.name,
-        kind: row.kind,
-        hidden: row.hidden === true,
-        // TODO(SRS §4.2): fold in agents.list blocked/waiting/working per workspace.
-        status: statusKnown
-          ? aggregateStatus(workspaces.map((w) => w.status?.state ?? ''))
-          : 'unknown',
-        workspaceCount: workspaces.length,
-        canOpen: target !== null && features.open
-      }
-    })
-    openTargets = nextTargets
-
-    return {
-      rev: ++rev,
-      fetchedAt: Date.now(),
-      projects,
-      truncated: projectResult.truncated || workspaceResult.truncated,
-      // TODO(SRS §6.6, OI-02): latest message per watched project from terminal.read.
-      messages: [],
-      features
+  const settings = orca.settings as { onDidChange?: unknown }
+  if (typeof settings.onDidChange === 'function') {
+    try {
+      orca.settings.onDidChange(() => core.onSettingsChanged())
+    } catch {
+      // Settings are re-read every SETTINGS_REFRESH_MS anyway (OI-14).
     }
   }
+}
 
-  orca.panels.handle('canvas.snapshot', () => snapshot())
-
-  // TODO(SRS §6.2): keep the lease and push canvas.message.changed for the watched keys.
-  orca.panels.handle('canvas.watch', () => ({ leaseUntil: Date.now() + LEASE_MS, rev }))
-
-  orca.panels.handle('canvas.open', async (key): Promise<OpenResult> => {
-    let workspaceId = openTargets.get(keyString(key))
-    if (!workspaceId) {
-      await snapshot()
-      workspaceId = openTargets.get(keyString(key))
-    }
-    if (!workspaceId) return { opened: false, reason: 'no_workspace' }
-    try {
-      await host.call('workspace.open', { workspaceId })
-      return { opened: true, workspaceId }
-    } catch (error) {
-      const code = (error as { code?: string }).code
-      if (code === 'capability_denied' || code === 'consent_required') {
-        return { opened: false, reason: 'not_granted' }
-      }
-      if (code === 'not_permitted') return { opened: false, reason: 'needs_desktop' }
-      throw error
-    }
-  })
-
-  orca.panels.handle('canvas.toggleLeftSidebar', async () => {
-    await host.call('commands.run', { action: 'sidebar.left.toggle' })
-    return { ran: true }
-  })
+/** Clears every timer (W8). */
+export function deactivate(): void {
+  worker?.dispose()
+  worker = null
 }

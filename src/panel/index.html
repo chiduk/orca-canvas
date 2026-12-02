@@ -3,28 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <title>Project Canvas</title>
-    <link rel="stylesheet" href="panel.css" />
+    <style>/*__PANEL_CSS__*/</style>
   </head>
   <body>
-    <header class="bar">
-      <span class="label">Projects</span>
-      <span class="count" id="count"></span>
-      <span class="spacer"></span>
-      <button type="button" class="icon-button" id="toggle-list" aria-label="Show or hide Orca's project list">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path></svg>
-      </button>
-    </header>
-    <main class="board" id="board" aria-label="Project canvas">
-      <div class="layer" id="layer"></div>
-      <p class="notice" id="notice" role="status" hidden></p>
-    </main>
-    <footer class="bar">
-      <span class="hint">Drag to arrange · Double-click to change avatar</span>
-      <span class="spacer"></span>
-      <button type="button" class="icon-button" id="zoom-out" aria-label="Zoom out">−</button>
-      <button type="button" class="icon-button zoom" id="zoom-reset" aria-label="Reset zoom">100%</button>
-      <button type="button" class="icon-button" id="zoom-in" aria-label="Zoom in">+</button>
-    </footer>
-    <script type="module" src="panel.ts"></script>
+    <div id="app"></div>
+    <script>/*__PANEL_JS__*/</script>
   </body>
 </html>
