@@ -28,10 +28,10 @@ workspace arrived in host API 1.7–1.10).
 ## Develop
 
 ```sh
-npm ci
+pnpm install
 orca plugin types .        # writes .orca/types for the editor and tsc
-npm run check              # build + typecheck + tests + validate
-npm run dev                # rebuild the panel on change
+pnpm check                 # build + typecheck + tests + validate
+pnpm dev                   # rebuild the panel on change
 orca plugin dev watch .    # loads the folder into Orca; Ctrl-C unloads it
 ```
 

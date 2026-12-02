@@ -3,13 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
+  "packageManager": "pnpm@10.8.1",
   "scripts": {
     "build": "node scripts/build-panel.mjs",
     "dev": "node scripts/build-panel.mjs --watch",
     "typecheck": "tsc -p .",
     "test": "orca plugin test .",
     "validate": "orca plugin validate .",
-    "check": "npm run build && npm run typecheck && npm run test && npm run validate"
+    "check": "pnpm run build && pnpm run typecheck && pnpm run test && pnpm run validate"
   },
-  "devDependencies": { "esbuild": "^0.25.0" }
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
 }
