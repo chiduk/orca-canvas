@@ -556,3 +556,59 @@ test('I-1: a remote value present when our hung write gives up is read again and
   assert.equal(t.remotes.length, 1)
   assert.equal(t.remotes[0].projects[0].x, 77)
 })
+
+test('W-A: a save during the move of an unreadable value waits; a failed move never lets it overwrite', async () => {
+  const store = fakeStorage()
+  const t = setup(store)
+  await t.sync.load()
+  // Hold the read of canvas.v1.unreadable open, then fail it.
+  const originalGet = store.storage.get
+  let failKeep: (() => void) | null = null
+  store.storage.get = (key) =>
+    key === LAYOUT_UNREADABLE_KEY
+      ? new Promise((_, reject) => {
+          failKeep = () => reject(Object.assign(new Error('get failed'), { code: 'unavailable' }))
+        })
+      : originalGet(key)
+  store.remoteWrite('garbage')
+  await t.clock.advance(0)
+  assert.equal(failKeep !== null, true, 'the unreadable value is being moved')
+  t.sync.save(layoutAt(9), 'now')
+  await t.clock.advance(0)
+  assert.equal(store.writes.length, 0, 'no write while the unreadable value is being moved')
+  failKeep!()
+  await t.clock.advance(LAYOUT_SAVE_DEBOUNCE_MS * 2)
+  assert.equal(store.data.get(LAYOUT_KEY), 'garbage', 'the unreadable value is not overwritten')
+  assert.equal(store.writes.length, 0)
+  assert.deepEqual(t.last(), { mode: 'memory', reason: 'load_failed', saveError: false })
+})
+
+test('W-A: once the unreadable value is moved, a save made meanwhile follows last-write-wins', async () => {
+  const store = fakeStorage()
+  const t = setup(store)
+  await t.sync.load()
+  const originalGet = store.storage.get
+  let finishKeep: (() => void) | null = null
+  store.storage.get = (key) =>
+    key === LAYOUT_UNREADABLE_KEY
+      ? new Promise((resolve) => {
+          finishKeep = () => resolve(null)
+        })
+      : originalGet(key)
+  store.remoteWrite('garbage')
+  await t.clock.advance(0)
+  t.sync.save(layoutAt(9), 'now')
+  await t.clock.advance(0)
+  assert.equal(store.writes.length, 0)
+  finishKeep!()
+  await t.clock.advance(LAYOUT_SAVE_DEBOUNCE_MS * 2)
+  assert.equal(store.data.get(LAYOUT_UNREADABLE_KEY), 'garbage', 'moved, not dropped')
+  assert.equal(t.last().mode, 'ok')
+  // The remote (unreadable → empty) value was adopted after our save was made: it wins.
+  assert.equal(t.remotes.length, 1)
+  assert.deepEqual(t.remotes[0].projects, [])
+  assert.deepEqual(
+    store.writes.map((w) => w.key),
+    [LAYOUT_UNREADABLE_KEY]
+  )
+})

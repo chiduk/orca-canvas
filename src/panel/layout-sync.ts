@@ -83,6 +83,9 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
   let pollTimer: unknown = null
   let watching = false
   let disposed = false
+  /** W-A: an unreadable remote value is being moved to canvas.v1.unreadable; nothing is written
+   *  over canvas.v1 until that has finished (or failed, which leaves writing off). */
+  let adopting = false
 
   function setStatus(next: LayoutStatus): void {
     if (
@@ -144,7 +147,7 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
   }
 
   async function write(): Promise<void> {
-    if (disposed || held || writing || dirty === null || !canWrite()) return
+    if (disposed || held || writing || adopting || dirty === null || !canWrite()) return
     const fitted = fitLayout(dirty, deps.presentKeys())
     if (!fitted.fits) {
       setStatus({ mode: 'memory', reason: 'too_large', saveError: false })
@@ -169,7 +172,8 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
     )
     try {
       await attempt
-      if (status.mode === 'ok' || status.mode === 'memory') {
+      // W-A: only a writable state clears to ok; load_failed / not_granted / readonly stay.
+      if (canWrite()) {
         setStatus({ mode: 'ok', reason: null, saveError: false })
       }
     } catch (error) {
@@ -200,12 +204,16 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
     }
     const read = readLayout(raw, writerId)
     if (read.kind === 'unreadable') {
+      adopting = true
       try {
         await keepUnreadable(read.raw)
       } catch {
         setStatus({ mode: 'memory', reason: 'load_failed', saveError: false })
         return
+      } finally {
+        adopting = false
       }
+      if (disposed) return
     }
     setStatus(statusFor(read))
     if (held) {
