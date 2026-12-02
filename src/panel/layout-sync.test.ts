@@ -612,3 +612,93 @@ test('W-A: once the unreadable value is moved, a save made meanwhile follows las
     [LAYOUT_UNREADABLE_KEY]
   )
 })
+
+/** The first set() hangs; land() later completes it in storage, as a host that finishes it late. */
+function hangFirstSet(store: ReturnType<typeof fakeStorage>) {
+  const original = store.storage.set
+  let calls = 0
+  let pending: (() => Promise<void>) | null = null
+  store.storage.set = (key, value) => {
+    calls += 1
+    if (calls === 1) {
+      return new Promise<void>((resolve) => {
+        pending = async () => {
+          await original(key, value)
+          resolve()
+        }
+      })
+    }
+    return original(key, value)
+  }
+  return {
+    land: async () => {
+      assert.equal(pending !== null, true, 'the first write is pending')
+      await pending!()
+    }
+  }
+}
+
+const xOf = (value: unknown): number => (value as CanvasLayout).projects[0]?.x ?? -1
+
+test('W-B: a timed-out write that lands after a newer one is overwritten again', async () => {
+  const store = fakeStorage()
+  const hung = hangFirstSet(store)
+  const t = setup(store)
+  await t.sync.load()
+  t.sync.save(layoutAt(1), 'now')
+  await t.clock.advance(LAYOUT_WRITE_TIMEOUT_MS)
+  t.sync.save(layoutAt(2), 'now')
+  await t.clock.advance(0)
+  assert.equal(xOf(store.data.get(LAYOUT_KEY)), 2)
+  await hung.land()
+  await t.clock.advance(LAYOUT_SAVE_DEBOUNCE_MS * 2)
+  assert.equal(xOf(store.data.get(LAYOUT_KEY)), 2, 'the newer layout is back in storage')
+  assert.equal(t.remotes.length, 0)
+  assert.equal(t.last().saveError, false)
+})
+
+test('W-B: a timed-out write that lands after an adopted remote value restores the remote value', async () => {
+  const store = fakeStorage()
+  const hung = hangFirstSet(store)
+  const t = setup(store)
+  await t.sync.load()
+  t.sync.save(layoutAt(5), 'now')
+  await t.clock.advance(LAYOUT_WRITE_TIMEOUT_MS)
+  store.remoteWrite(layoutAt(77, 'p-other'))
+  await t.clock.advance(0)
+  assert.equal(t.remotes.length, 1)
+  await hung.land()
+  await t.clock.advance(LAYOUT_SAVE_DEBOUNCE_MS * 2)
+  assert.equal(xOf(store.data.get(LAYOUT_KEY)), 77, 'storage matches the screen again')
+  assert.equal(t.remotes.length, 1, 'nothing else is adopted')
+})
+
+test('W-B: with polling, a late landing after a newer write is overwritten again', async () => {
+  const store = fakeStorage({}, { noEvents: true })
+  const hung = hangFirstSet(store)
+  const t = setup(store)
+  await t.sync.load()
+  t.sync.save(layoutAt(1), 'now')
+  await t.clock.advance(LAYOUT_WRITE_TIMEOUT_MS)
+  t.sync.save(layoutAt(2), 'now')
+  await t.clock.advance(0)
+  await hung.land()
+  await t.clock.advance(STORAGE_POLL_MS * 3)
+  assert.equal(xOf(store.data.get(LAYOUT_KEY)), 2)
+  assert.equal(t.remotes.length, 0)
+})
+
+test('W-B: a late landing with nothing newer leaves that layout and clears the save error', async () => {
+  const store = fakeStorage()
+  const hung = hangFirstSet(store)
+  const t = setup(store)
+  await t.sync.load()
+  t.sync.save(layoutAt(1), 'now')
+  await t.clock.advance(LAYOUT_WRITE_TIMEOUT_MS)
+  assert.equal(t.last().saveError, true)
+  await hung.land()
+  await t.clock.advance(LAYOUT_SAVE_DEBOUNCE_MS * 2)
+  assert.equal(xOf(store.data.get(LAYOUT_KEY)), 1)
+  assert.equal(t.last().saveError, false)
+  assert.equal(t.remotes.length, 0)
+})

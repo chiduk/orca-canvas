@@ -86,6 +86,12 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
   /** W-A: an unreadable remote value is being moved to canvas.v1.unreadable; nothing is written
    *  over canvas.v1 until that has finished (or failed, which leaves writing off). */
   let adopting = false
+  /** W-B: the layout storage should hold — the last one we wrote successfully, loaded or
+   *  adopted — with its stamp. */
+  let known: { layout: CanvasLayout; stamp: string } | null = null
+  /** W-B: stamps of our writes that timed out; the host may still complete them later. */
+  const abandoned = new Set<string>()
+  const ABANDONED_MAX = 32
 
   function setStatus(next: LayoutStatus): void {
     if (
@@ -172,6 +178,7 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
     )
     try {
       await attempt
+      known = { layout: stamped, stamp: ourStamp }
       // W-A: only a writable state clears to ok; load_failed / not_granted / readonly stay.
       if (canWrite()) {
         setStatus({ mode: 'ok', reason: null, saveError: false })
@@ -179,9 +186,13 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
     } catch (error) {
       // W1: restore only when nothing newer was queued while this write was in flight.
       if (dirtyVersion === version) dirty = layout
-      // Still our stamp: nothing was read since. A late landing of this write stays an echo
-      // (writerId), so restoring the previous stamp is safe.
+      // Still our stamp: nothing was read since. A late landing of this write is recognised by
+      // its stamp (W-B, lateLanding), so restoring the previous stamp is safe.
       if (lastStamp === ourStamp) lastStamp = previousStamp
+      if (codeOf(error) === 'timeout') {
+        abandoned.add(ourStamp)
+        if (abandoned.size > ABANDONED_MAX) abandoned.delete(abandoned.values().next().value as string)
+      }
       if (codeOf(error) === 'capability_denied') {
         setStatus({ mode: 'memory', reason: 'not_granted', saveError: false })
       } else {
@@ -195,12 +206,22 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
     if (dirty !== null && dirtyVersion !== version) void write()
   }
 
+  /** W-B: storage now holds a write of ours that had timed out. Write back the layout storage
+   *  should hold: a pending edit if there is one, else the last known layout when it differs. */
+  function lateLanding(stamp: string): void {
+    if (dirty === null && known !== null && known.stamp !== stamp) markDirty(known.layout)
+    void write()
+  }
+
   /** A value someone else wrote: adopt it whole (last write wins), or keep it for release(). */
   async function adoptRemote(raw: unknown): Promise<void> {
     if (disposed) return
     lastStamp = stampOf(raw)
     if (typeof raw === 'object' && raw !== null && (raw as { writerId?: unknown }).writerId === writerId) {
-      return // our own echo
+      // Our own echo. If it is a write we had given up on, it landed late and may have replaced
+      // a newer layout (W-B).
+      if (abandoned.delete(lastStamp)) lateLanding(lastStamp)
+      return
     }
     const read = readLayout(raw, writerId)
     if (read.kind === 'unreadable') {
@@ -215,6 +236,7 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
       }
       if (disposed) return
     }
+    known = { layout: read.layout, stamp: stampOf(raw) }
     setStatus(statusFor(read))
     if (held) {
       heldRemote = read.layout
@@ -290,6 +312,8 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
     dirty = null
     dirtyVersion += 1
     heldRemote = null
+    known = null
+    abandoned.clear()
     setStatus({ mode: 'loading', reason: null, saveError: false })
     let raw: unknown
     try {
@@ -310,6 +334,7 @@ export function createLayoutSync(deps: LayoutSyncDeps): LayoutSync {
         return read.layout
       }
     }
+    known = { layout: read.layout, stamp: stampOf(raw) }
     setStatus(statusFor(read))
     watch()
     return read.layout
