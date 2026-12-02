@@ -3,8 +3,11 @@
   "manifestVersion": 2,
   "id": "project-canvas",
   "name": "Project Canvas",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "See your projects as avatars on a free-form canvas: drag, group, and watch what each agent is doing.",
+  "author": {
+    "name": "Chiduk Song"
+  },
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.260"

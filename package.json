@@ -1,6 +1,7 @@
 {
   "name": "project-canvas",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "author": "Chiduk Song",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@10.8.1",
