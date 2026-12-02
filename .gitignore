@@ -4,3 +4,4 @@ node_modules/
 dist/*
 !dist/panel.html
 docs/
+CLAUDE.md
