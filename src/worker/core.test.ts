@@ -930,3 +930,110 @@ test('consent_required on a read: forgetting the reads wins over the retry gate'
   assert.equal(messagePosts(fake).at(-1)?.message?.text, 'after consent')
   worker.dispose()
 })
+
+function talkWorld() {
+  const fake = new FakeHost()
+  fake.respond('project.list', {
+    projects: ['a', 'b'].map((id) => ({ id, name: `name-${id}`, kind: 'git', hostId: null, path: `/secret/${id}` })),
+    truncated: false
+  })
+  fake.respond('workspace.list', {
+    workspaces: ['a', 'b'].map((p) => ({
+      id: `w${p}`,
+      name: `w${p}`,
+      projectId: p,
+      hostId: null,
+      path: `/secret/w${p}`,
+      status: { state: 'inactive', unread: false, lastActivityAt: null }
+    })),
+    truncated: false,
+    statusTruncated: false
+  })
+  fake.respond('agents.list', () => ({ agents: [] }))
+  const worker = createCanvasWorker({ ...fake.deps, talkHooks: true })
+  return { fake, worker }
+}
+
+test('hook talk: a send then a receive posts canvas.talk with sender and receiver', async () => {
+  const { fake, worker } = talkWorld()
+  const snap = await worker.snapshot('p')
+  assert.equal(snap.features.talkSource, 'hook')
+  await worker.watch('p', watchInput([]))
+  // The receiver's terminal maps to project b through its status event.
+  worker.onEvent('agent.status.changed', { workspaceListId: 'wb', terminalId: 'tB', state: 'working' })
+  worker.onEvent('agent.status.changed', { workspaceListId: 'wa', terminalId: 'tA', state: 'working' })
+  worker.onHook('agent.tool.before', {
+    agent: 'claude',
+    workspaceId: null,
+    terminalId: 'tA',
+    tool: 'Bash',
+    input: { command: 'orca orchestration send --to term_b "review please"' }
+  })
+  worker.onHook('agent.prompt.before', {
+    agent: 'claude',
+    terminalId: 'tB',
+    prompt: 'review please',
+    inputKind: 'orchestration'
+  })
+  await fake.clock.advance(EVENT_DEBOUNCE_MS)
+  const talks = fake.postsOf('canvas.talk')
+  assert.equal(talks.length, 1)
+  assert.deepEqual(talks[0].from, key('a'))
+  assert.deepEqual(talks[0].to, key('b'))
+  assert.equal(talks[0].text, 'review please')
+  worker.dispose()
+})
+
+test('hook talk: nothing is copied or posted without a lease, or with talk turned off', async () => {
+  const { fake, worker } = talkWorld()
+  await worker.snapshot('p')
+  // No watch → no lease.
+  worker.onHook('agent.prompt.before', { agent: null, terminalId: 'tB', prompt: 'x', inputKind: 'orchestration' })
+  await fake.clock.advance(EVENT_DEBOUNCE_MS)
+  assert.equal(fake.postsOf('canvas.talk').length, 0)
+
+  fake.settings = { talkAnimation: false }
+  worker.onSettingsChanged()
+  await worker.watch('p', watchInput([]))
+  worker.onEvent('agent.status.changed', { workspaceListId: 'wb', terminalId: 'tB', state: 'working' })
+  worker.onHook('agent.prompt.before', { agent: null, terminalId: 'tB', prompt: 'x', inputKind: 'orchestration' })
+  await fake.clock.advance(EVENT_DEBOUNCE_MS)
+  assert.equal(fake.postsOf('canvas.talk').length, 0)
+  worker.dispose()
+})
+
+test('without hooks the talk source stays none and onHook does nothing', async () => {
+  const { fake, worker } = world(['a'], [{ id: 'wa', project: 'a' }])
+  assert.equal((await worker.snapshot('p')).features.talkSource, 'none')
+  worker.onHook('agent.prompt.before', { agent: null, terminalId: 't', prompt: 'x', inputKind: 'orchestration' })
+  await fake.clock.advance(EVENT_DEBOUNCE_MS)
+  assert.equal(fake.postsOf('canvas.talk').length, 0)
+  worker.dispose()
+})
+
+test('hook talk: a SendMessage maps the session name to a project by its folder', async () => {
+  const { fake, worker } = talkWorld()
+  await worker.snapshot('p')
+  await worker.watch('p', watchInput([]))
+  worker.onEvent('agent.status.changed', { workspaceListId: 'wa', terminalId: 'tA', state: 'working' })
+  const sendTo = (to: string) =>
+    worker.onHook('agent.tool.before', {
+      agent: 'claude',
+      workspaceId: null,
+      terminalId: 'tA',
+      tool: 'SendMessage',
+      input: { to, message: 'private' }
+    })
+  sendTo('wb-32') // a workspace folder (/secret/wb)
+  sendTo('b-0d') // the project folder (/secret/b)
+  sendTo('elsewhere-1f') // no project
+  await fake.clock.advance(EVENT_DEBOUNCE_MS)
+  const talks = fake.postsOf('canvas.talk')
+  assert.equal(talks.length, 2)
+  for (const talk of talks) {
+    assert.deepEqual(talk.from, key('a'))
+    assert.deepEqual(talk.to, key('b'))
+    assert.equal(talk.text, '')
+  }
+  worker.dispose()
+})

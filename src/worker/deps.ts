@@ -13,6 +13,8 @@ export type WorkerDeps = {
   log(line: string): void
   clock: Clock
   random(): number
+  /** The adapter registered agent.prompt.before / agent.tool.before: talk comes from hooks. */
+  talkHooks?: boolean
 }
 
 export type CanvasWorker = {
@@ -21,6 +23,8 @@ export type CanvasWorker = {
   open(key: unknown): Promise<OpenResult>
   toggleLeftSidebar(): Promise<{ ran: boolean }>
   onEvent(name: 'agent.status.changed' | 'workspace.created' | 'workspace.removed', payload: unknown): void
+  /** A hook event, forwarded synchronously by the adapter (observe only). */
+  onHook(name: 'agent.prompt.before' | 'agent.tool.before', event: unknown): void
   onSettingsChanged(): void
   dispose(): void
 }

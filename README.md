@@ -43,14 +43,16 @@ The panel is bundled (esbuild); the worker is transpiled by Orca when it loads.
 Built:
 - Canvas: tiles for projects on every host, auto-placed, dragged, nudged, zoomed, saved; area select.
 - Groups: group, drag in and out, move, collapse to a folder, rename, Ungroup, Tidy up.
-- Avatars: stable default, picker (10 sprites × 6 palettes).
+- Avatars: stable default, picker (10 sprites × 12 palettes, or any custom colour).
 - Status: working / needs you from workspace and agent state; open-project marker.
 - Message bubbles from `terminal.read` (Active / All / Off; terminal reading can be turned off).
 - List view with groups as sections and reorder by drag or keyboard.
 - Orphan cleanup after the retention period, only on a complete snapshot.
 - Error and degraded states, keyboard access, theme following, browser client (best effort).
+- Session-to-session messages (FR-TALK): when one agent messages another with `orca orchestration
+  send|ask`, the receiving tile pings and shows the message. Orca does not name the sender, so the
+  plugin pairs the receive with a send it saw in an agent's tool call just before; only when that is
+  unambiguous does the message visibly travel from the sender. Toggle with **Talk** in the footer.
 
-Deferred:
-- Session-to-session message animation (FR-TALK): no host API names the sender (SRS OI-03). The
-  playback state machine exists; no source is wired.
+Not done:
 - Not yet verified in a running Orca (the live checks in `docs/02-design` §14).

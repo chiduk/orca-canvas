@@ -96,6 +96,8 @@ export type PanelStore = {
   dismissOpenFeedback(key: string): void
   /** settings.set('bubbleMode', next) */
   cycleBubbleMode(): void
+  /** settings.set('talkAnimation', !current) */
+  toggleTalk(): void
   retrySnapshot(): void
   retrySave(): void
   toggleLeftSidebar(): void
@@ -110,6 +112,7 @@ export type StoreActions = {
   releaseLayout(): void
   open(key: ProjectKey): Promise<OpenResult>
   writeBubbleMode(mode: BubbleMode): void
+  writeTalkAnimation(on: boolean): void
   retrySnapshot(): void
   retrySave(): void
   toggleLeftSidebar(): void
@@ -311,6 +314,11 @@ export function createStore(): PanelStore & StoreInternals {
       const mode = nextBubbleMode(state.settings.bubbleMode)
       patch({ settings: { ...state.settings, bubbleMode: mode } })
       actions?.writeBubbleMode(mode)
+    },
+    toggleTalk() {
+      const on = !state.settings.talkAnimation
+      patch({ settings: { ...state.settings, talkAnimation: on } })
+      actions?.writeTalkAnimation(on)
     },
     retrySnapshot: () => actions?.retrySnapshot(),
     retrySave: () => actions?.retrySave(),

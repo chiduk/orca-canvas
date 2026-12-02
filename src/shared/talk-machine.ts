@@ -1,5 +1,5 @@
-// Agent-to-agent message playback (SRS §4.7, design §6.7). Pure state machine; v0.1 has no talk
-// source (D1), so it is plumbed and tested but never driven by a real event.
+// Agent-to-agent message playback (SRS §4.7, design §6.7). Pure state machine, driven by canvas.talk
+// events from the worker's hook source (src/worker/hook-talk.ts) and drawn by canvas/talk.ts.
 import {
   TALK_BOW_BASE,
   TALK_BOW_MAX,

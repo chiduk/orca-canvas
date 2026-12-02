@@ -25,7 +25,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     readSettings: () => orca.settings.get(),
     log: (line) => orca.log(line),
     clock: systemClock,
-    random: () => Math.random()
+    random: () => Math.random(),
+    talkHooks: typeof (orca as { hooks?: { on?: unknown } }).hooks?.on === 'function'
   }
   const core = createCanvasWorker(deps)
   worker = core
@@ -40,6 +41,20 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.events.on('agent.status.changed', (payload) => core.onEvent('agent.status.changed', payload))
   orca.events.on('workspace.created', (payload) => core.onEvent('workspace.created', payload))
   orca.events.on('workspace.removed', (payload) => core.onEvent('workspace.removed', payload))
+
+  // Talk (FR-TALK): observe only. Each handler copies the event synchronously and hands it on
+  // unchanged — never rewrites, denies or awaits (X3, X4, I9). Orca waits at most 2 s for a hook
+  // and passes on a throw; core.onHook does not throw.
+  if (deps.talkHooks) {
+    orca.hooks.on('agent.prompt.before', (event, next) => {
+      core.onHook('agent.prompt.before', event)
+      return next(event)
+    })
+    orca.hooks.on('agent.tool.before', (event, next) => {
+      core.onHook('agent.tool.before', event)
+      return next(event)
+    })
+  }
 
   const settings = orca.settings as { onDidChange?: unknown }
   if (typeof settings.onDidChange === 'function') {

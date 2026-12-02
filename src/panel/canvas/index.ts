@@ -3,6 +3,7 @@
 // folder owns DOM, input and CSS only. Its only top-level side effect is registerView.
 import { S } from '../../strings'
 import {
+  avatarFor,
   collapseGroup,
   createGroup,
   expandGroup,
@@ -20,10 +21,12 @@ import { groupMenuItems, type GroupMenuActions } from '../menu/group-menu'
 import { tileMenuItems } from '../menu/tile-menu'
 import { openPicker, type PickerHandle } from '../picker/picker'
 import type { PanelState, Topic } from '../store'
+import { TALK_IDLE } from '../../shared/talk-machine'
 import { registerView, type View, type ViewContext } from '../views'
 import { createKeyboard } from './keyboard'
 import { createPointer } from './pointer'
 import { createRenderer } from './render'
+import { createTalkLayer, TALK_CSS_VARS, type TalkFacts } from './talk'
 import { FEEDBACK_TEXT } from './tile'
 import { startRename, type RenameHandle } from './rename'
 import { createSelectionBar } from './selection-bar'
@@ -35,6 +38,8 @@ function below(node: HTMLElement): Point {
   const rect = node.getBoundingClientRect()
   return { x: rect.left, y: rect.bottom + 4 }
 }
+
+const NO_TALK_FACTS: TalkFacts = { at: () => null, name: () => '', avatar: () => null, slot: () => null, viewTop: () => 0 }
 
 function createCanvasView({ store, shell }: ViewContext): View {
   const root = el('main', { class: 'board', attrs: { 'aria-label': S.regions.board, tabindex: '-1' } })
@@ -76,6 +81,26 @@ function createCanvasView({ store, shell }: ViewContext): View {
       const first = readingOrder(groupMembers(state.layout, id, state.visible))[0]
       applyThenFocus((l) => ungroup(l, id), first ? { kind: 'tile', id: keyString(first) } : null)
     }
+  }
+
+  const talk = createTalkLayer({ announce: (text) => shell.announce(text) })
+  for (const [name, value] of Object.entries(TALK_CSS_VARS)) viewport.layer.style.setProperty(name, value)
+
+  /** Plays what the talk state machine says, over the tiles (FR-TALK). */
+  function drawTalk(state: PanelState): void {
+    if (talk.root.parentNode !== viewport.layer || viewport.layer.lastChild !== talk.root) {
+      viewport.layer.append(talk.root)
+    }
+    talk.update(state.talk, {
+      at: (key) => (state.visible.has(key) ? renderer.at(key) : null),
+      name: (key) => state.projects.get(key)?.name ?? '',
+      avatar: (key) => {
+        const placement = state.layout.projects.find((p) => keyString(p) === key)
+        return placement ? avatarFor(placement) : null
+      },
+      slot: (key) => renderer.tile(key)?.root ?? null,
+      viewTop: () => viewport.viewRect().y
+    })
   }
 
   const renderer = createRenderer({
@@ -283,6 +308,7 @@ function createCanvasView({ store, shell }: ViewContext): View {
         ? (active.dataset.key ?? null)
         : null
     renderer.render(state)
+    drawTalk(state)
     keepFocus(focusedKey, state)
     announceFeedback(state)
     if (needsRestore && state.layoutStatus.mode !== 'loading') {
@@ -303,7 +329,10 @@ function createCanvasView({ store, shell }: ViewContext): View {
   const BUBBLE_TOPICS: ReadonlySet<Topic> = new Set<Topic>(['hover', 'clock', 'talk'])
 
   function onState(state: PanelState, topics: ReadonlySet<Topic>): void {
-    if ([...topics].every((topic) => topic === 'talk')) return
+    if ([...topics].every((topic) => topic === 'talk')) {
+      drawTalk(state)
+      return
+    }
     if ([...topics].every((topic) => BUBBLE_TOPICS.has(topic))) {
       renderer.bubbles(state)
       return
@@ -331,6 +360,7 @@ function createCanvasView({ store, shell }: ViewContext): View {
       rename?.cancel()
       store.setHover(null)
       bar.update(0, false)
+      talk.update(TALK_IDLE, NO_TALK_FACTS)
     },
     focus() {
       ;(renderer.first() ?? root).focus()

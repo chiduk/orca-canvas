@@ -743,6 +743,196 @@
   }
 }
 
+/* --- talk: agent-to-agent messages (FR-TALK, mockup Main) ----------------------------------
+   Timings are custom properties set from constants.ts (talk.ts TALK_CSS_VARS). The link and the
+   trail take the sender's avatar colour (user content, inline); the ping uses the status colour. */
+
+.talk {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.talk-links {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
+
+.talk-link {
+  fill: none;
+  stroke-linecap: round;
+  transition: opacity var(--talk-fade) ease-out;
+}
+
+.talk-link.march {
+  animation: talk-march var(--talk-march) linear infinite;
+}
+
+.talk-link.fade {
+  opacity: 0;
+}
+
+.talk-link.off {
+  display: none;
+}
+
+@keyframes talk-march {
+  to {
+    stroke-dashoffset: -7;
+  }
+}
+
+.talk-packet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  offset-rotate: 0deg;
+  opacity: 0;
+}
+
+.talk-packet.head {
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--orca-foreground) 50%, var(--orca-background));
+  background: var(--orca-background);
+}
+
+.talk-packet.head .avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.talk-packet.trail {
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+}
+
+.talk-packet.go-A {
+  animation: talk-go-A var(--talk-travel) cubic-bezier(0.45, 0, 0.25, 1) both;
+}
+
+.talk-packet.go-B {
+  animation: talk-go-B var(--talk-travel) cubic-bezier(0.45, 0, 0.25, 1) both;
+}
+
+/* Two identical keyframe sets, so consecutive messages restart the animation (SRS §4.7). The
+   trails keep their inline opacity through the hold. */
+@keyframes talk-go-A {
+  0% { offset-distance: 0%; opacity: 0; transform: scale(0.4); }
+  12% { opacity: var(--talk-trail-opacity, 1); transform: scale(1); }
+  88% { opacity: var(--talk-trail-opacity, 1); transform: scale(1); }
+  100% { offset-distance: 100%; opacity: 0; transform: scale(0.4); }
+}
+
+@keyframes talk-go-B {
+  0% { offset-distance: 0%; opacity: 0; transform: scale(0.4); }
+  12% { opacity: var(--talk-trail-opacity, 1); transform: scale(1); }
+  88% { opacity: var(--talk-trail-opacity, 1); transform: scale(1); }
+  100% { offset-distance: 100%; opacity: 0; transform: scale(0.4); }
+}
+
+.tile-slot.talk-hop-A .tile-avatar {
+  animation: talk-hop-A var(--talk-hop) steps(2, jump-none) var(--talk-hop-count);
+}
+
+.tile-slot.talk-hop-B .tile-avatar {
+  animation: talk-hop-B var(--talk-hop) steps(2, jump-none) var(--talk-hop-count);
+}
+
+@keyframes talk-hop-A {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(var(--talk-hop-px)); }
+}
+
+@keyframes talk-hop-B {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(var(--talk-hop-px)); }
+}
+
+.talk-ping {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  border: 2px solid var(--pc-working);
+  border-radius: 14px;
+  opacity: 0;
+}
+
+.talk-ping.ping-A {
+  animation: talk-ping-A var(--talk-ping) ease-out var(--talk-ping-count);
+}
+
+.talk-ping.ping-B {
+  animation: talk-ping-B var(--talk-ping) ease-out var(--talk-ping-count);
+}
+
+@keyframes talk-ping-A {
+  0% { opacity: 0.9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(var(--talk-ping-scale)); }
+}
+
+@keyframes talk-ping-B {
+  0% { opacity: 0.9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(var(--talk-ping-scale)); }
+}
+
+/* The talk bubble sits in a tile-sized slot over its tile, so it reuses the tile bubble's place. */
+.talk-bubble-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 72px;
+  height: 84px;
+}
+
+/* Flipped below the tile when the bubble would be cut off at the top of the view. */
+.talk-bubble-slot.below .bubble {
+  bottom: auto;
+  top: 88px;
+}
+
+.talk-bubble-slot.below .bubble::after {
+  bottom: auto;
+  top: -5px;
+  transform: rotate(225deg);
+}
+
+.tile-slot.talking .bubble {
+  visibility: hidden;
+}
+
+.talk-bubble.talk-pop-A {
+  animation: talk-pop-A var(--talk-pop) cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.talk-bubble.talk-pop-B {
+  animation: talk-pop-B var(--talk-pop) cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes talk-pop-A {
+  from { transform: translateX(-50%) scale(0.7); opacity: 0; }
+  to { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+@keyframes talk-pop-B {
+  from { transform: translateX(-50%) scale(0.7); opacity: 0; }
+  to { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
 /* --- reduced motion: per element, no global rule (§10.5) ---------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -762,5 +952,28 @@
   .menu,
   .picker {
     animation: none;
+  }
+
+  /* Talk: nothing moves. The link shows still, the receiver's ring and bubble just appear. */
+  .talk-link.march,
+  .tile-slot.talk-hop-A .tile-avatar,
+  .tile-slot.talk-hop-B .tile-avatar,
+  .talk-bubble.talk-pop-A,
+  .talk-bubble.talk-pop-B {
+    animation: none;
+  }
+
+  .talk-link {
+    transition: none;
+  }
+
+  .talk-packet {
+    display: none;
+  }
+
+  .talk-ping.ping-A,
+  .talk-ping.ping-B {
+    animation: none;
+    opacity: 0.9;
   }
 }

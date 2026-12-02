@@ -3,6 +3,8 @@ import { PALETTE_IDS } from './shared/canvas-model'
 import { S } from './strings'
 
 const BANNED = /\b(please|simply|just)\b/i
+/** "just now" is a time (the mockup's talk bubble, FR-TALK), not filler. */
+const ALLOWED = /\bjust now\b/gi
 
 /** Every string leaf of S, and the source of every function (its template text). */
 function walk(value: unknown, path: string, out: { path: string; text: string }[]): void {
@@ -17,7 +19,10 @@ test('copy lint: no please, simply or just anywhere in S', () => {
   const leaves: { path: string; text: string }[] = []
   walk(S, 'S', leaves)
   assert.ok(leaves.length > 50, 'the walk reached the leaves')
-  for (const leaf of leaves) assert.ok(!BANNED.test(leaf.text), `${leaf.path}: ${leaf.text}`)
+  for (const leaf of leaves) {
+    assert.ok(!BANNED.test(leaf.text.replace(ALLOWED, '')), `${leaf.path}: ${leaf.text}`)
+  }
+  assert.ok(BANNED.test('just do it'), 'the lint still bans filler just')
 })
 
 test('relative time: now, 3m, 4m, 2h, 1d', () => {
@@ -55,4 +60,12 @@ test('every palette has a name; a custom colour reads as Custom #rrggbb', () => 
   for (const id of PALETTE_IDS) assert.ok(S.palette[id].length > 0, id)
   assert.equal(S.paletteName('lilac'), 'Lilac')
   assert.equal(S.paletteName('#3a7bd5'), 'Custom #3a7bd5')
+})
+
+test('talk copy: sender, receiver and unknown sender', () => {
+  assert.equal(S.talk.to('api'), '→ api')
+  assert.equal(S.talk.from('web'), 'web · just now')
+  assert.equal(S.talk.received, 'Message received · just now')
+  assert.equal(S.talk.announce(null, 'api'), 'api received a message')
+  assert.equal(S.talk.announce('web', 'api'), 'web sent a message to api')
 })

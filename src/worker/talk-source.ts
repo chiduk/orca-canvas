@@ -1,5 +1,5 @@
-// Where canvas.talk events would come from (design §7.10). v0.1 defers FR-TALK (plan D1): the only
-// source is `none`, which never emits.
+// Where canvas.talk events come from (design §7.10). `hook` (hook-talk.ts) when the worker could
+// register agent.prompt.before / agent.tool.before; otherwise `none`, which never emits.
 import type { Features, TalkEvent } from '../protocol'
 
 export type TalkSource = {

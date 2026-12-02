@@ -41,6 +41,8 @@ export type Renderer = {
   /** Re-cull bubbles after a scroll. */
   cull(): void
   tile(key: string): TileHandle | undefined
+  /** Where a tile is drawn now (canvas units, drag preview included), or null. */
+  at(key: string): Point | null
   frame(groupId: string): FrameHandle | undefined
   folder(groupId: string): FolderHandle | undefined
   /** The first focusable element in tab order. */
@@ -371,6 +373,7 @@ export function createRenderer(options: {
   return {
     render,
     bubbles,
+    at: (key) => drawnAt.get(key) ?? null,
     setPreview(next) {
       const previous = preview
       preview = next

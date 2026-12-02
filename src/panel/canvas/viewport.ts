@@ -38,7 +38,9 @@ export type Viewport = {
   /** Extent = max over the given rects + VIEWPORT_MARGIN_PX, at least the board's client size. */
   extentOf(rects: Iterable<Rect>, zoom: number): { w: number; h: number }
   toCanvas(clientX: number, clientY: number): Point
-  /** The canvas-space area scrolled into view, grown by VIEWPORT_MARGIN_PX (bubble culling, N9). */
+  /** The canvas-space area scrolled into view. */
+  viewRect(): Rect
+  /** viewRect grown by VIEWPORT_MARGIN_PX (bubble culling, N9). */
   cullRect(): Rect
   /** Scrolls to a stored pan (`scroll / zoom`, the inset included). */
   restorePan(panX: number, panY: number): void
@@ -75,6 +77,15 @@ export function createViewport(options: {
   function toCanvas(clientX: number, clientY: number): Point {
     const origin = layer.getBoundingClientRect()
     return { x: (clientX - origin.left) / zoom, y: (clientY - origin.top) / zoom }
+  }
+
+  function viewRect(): Rect {
+    return {
+      x: board.scrollLeft / zoom - LAYER_INSET.x,
+      y: board.scrollTop / zoom - LAYER_INSET.y,
+      w: board.clientWidth / zoom,
+      h: board.clientHeight / zoom
+    }
   }
 
   function onScroll(): void {
@@ -149,12 +160,14 @@ export function createViewport(options: {
       }
     },
     toCanvas,
+    viewRect,
     cullRect() {
+      const view = viewRect()
       return {
-        x: board.scrollLeft / zoom - LAYER_INSET.x - VIEWPORT_MARGIN_PX,
-        y: board.scrollTop / zoom - LAYER_INSET.y - VIEWPORT_MARGIN_PX,
-        w: board.clientWidth / zoom + 2 * VIEWPORT_MARGIN_PX,
-        h: board.clientHeight / zoom + 2 * VIEWPORT_MARGIN_PX
+        x: view.x - VIEWPORT_MARGIN_PX,
+        y: view.y - VIEWPORT_MARGIN_PX,
+        w: view.w + 2 * VIEWPORT_MARGIN_PX,
+        h: view.h + 2 * VIEWPORT_MARGIN_PX
       }
     },
     restorePan(panX, panY) {

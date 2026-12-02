@@ -4,13 +4,17 @@
 // host (S9, PD2).
 import { keyString, normalizeHostId } from '../shared/canvas-model'
 
-export type ProjectRow = { id: string; name: string; kind: 'git' | 'folder'; hostId: string; hidden: boolean }
+/** `folder` is the last part of the path, lower-cased — talk matches Claude Code session names
+ *  with it (hook-talk.ts). The path itself is not kept. */
+export type ProjectRow = { id: string; name: string; kind: 'git' | 'folder'; hostId: string; hidden: boolean; folder?: string | null }
 export type WorkspaceRow = {
   id: string
   projectKey: string | null
   name: string
   state: string | null
   lastActivityAt: number | null
+  /** Last part of the path, lower-cased (see ProjectRow.folder). */
+  folder?: string | null
 }
 export type AgentState = 'working' | 'blocked' | 'waiting' | 'done'
 export type AgentRow = {
@@ -46,6 +50,14 @@ function finite(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+/** The last part of a path, lower-cased; null when there is none. */
+export function folderName(path: unknown): string | null {
+  if (typeof path !== 'string') return null
+  const parts = path.split(/[\\/]+/).filter((part) => part.length > 0)
+  const last = parts.length > 0 ? parts[parts.length - 1].toLowerCase() : ''
+  return last.length > 0 ? last : null
+}
+
 export function readProjects(result: unknown): { projects: ProjectRow[]; truncated: boolean } {
   const projects: ProjectRow[] = []
   for (const row of rows(result, 'projects')) {
@@ -57,7 +69,8 @@ export function readProjects(result: unknown): { projects: ProjectRow[]; truncat
       name: text(row.name) ?? '',
       kind: row.kind === 'folder' ? 'folder' : 'git',
       hostId: normalizeHostId(text(row.hostId)),
-      hidden: row.hidden === true
+      hidden: row.hidden === true,
+      folder: folderName(row.path)
     })
   }
   return { projects, truncated: isRecord(result) && result.truncated === true }
@@ -82,7 +95,8 @@ export function readWorkspaces(result: unknown): {
         projectId === null ? null : keyString({ hostId: normalizeHostId(text(row.hostId)), projectId }),
       name: text(row.name) ?? '',
       state: status ? text(status.state) : null,
-      lastActivityAt: status ? finite(status.lastActivityAt) : null
+      lastActivityAt: status ? finite(status.lastActivityAt) : null,
+      folder: folderName(row.path)
     })
   }
   return {

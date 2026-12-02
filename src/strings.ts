@@ -37,6 +37,21 @@ export const S = {
   zoomPercent: (zoom: number): string => `${Math.round(zoom * 100)}%`,
   bubbleMode: { active: 'Active', all: 'All', off: 'Off' },
   bubbleModeLabel: (mode: BubbleMode): string => `Message bubbles: ${S.bubbleMode[mode]}`,
+  talk: {
+    on: 'Talk on',
+    off: 'Talk off',
+    label: 'Animate agent-to-agent messages',
+    /** Sender's bubble while the message travels. */
+    to: (name: string): string => `→ ${name}`,
+    /** Receiver's bubble on arrival. */
+    from: (name: string): string => `${name} · just now`,
+    /** Receiver's bubble when the sender is unknown (FR-TALK-02). */
+    received: 'Message received · just now',
+    /** Bubble body when the message text is not read (an `orca orchestration check` arrival). */
+    message: 'Message',
+    announce: (from: string | null, to: string): string =>
+      from === null ? `${to} received a message` : `${from} sent a message to ${to}`
+  },
   status: { working: 'Agent working', attention: 'Needs you' },
   empty: { title: 'No projects yet', body: 'Add a project in Orca to see it here.' },
   loading: 'Loading projects',

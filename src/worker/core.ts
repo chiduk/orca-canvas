@@ -50,6 +50,7 @@ import {
 import { createLease } from './lease'
 import { candidateFor, createMessageStore, type MessageCandidate } from './messages'
 import { createScheduler, type Priority } from './scheduler'
+import { createHookTalk } from './hook-talk'
 import { noneTalkSource, type TalkSource } from './talk-source'
 
 type RefreshKind = 'full' | 'status'
@@ -86,6 +87,9 @@ function makeEpoch(random: () => number): string {
 const mergeKind = (a: RefreshKind | null, b: RefreshKind): RefreshKind =>
   a === 'full' || b === 'full' ? 'full' : 'status'
 
+/** Terminals remembered from status events for talk (oldest dropped first). */
+const TERMINAL_MAP_MAX = 500
+
 export function createCanvasWorker(deps: WorkerDeps): CanvasWorker {
   const { clock } = deps
   const epoch = makeEpoch(deps.random)
@@ -108,7 +112,52 @@ export function createCanvasWorker(deps: WorkerDeps): CanvasWorker {
   )
   const lease = createLease()
   const store = createMessageStore()
-  const talk: TalkSource = noneTalkSource
+  /** Terminal → workspace.list id, from agent.status.changed (talk needs the receiver's project
+   *  before agents.list may have run for it). */
+  const terminalWorkspace = new Map<string, string>()
+  function projectOfWorkspace(workspaceId: string): ProjectKey | null {
+    const projectKey = workspaceById.get(workspaceId)?.projectKey ?? null
+    if (projectKey === null) return null
+    const view = lastViews.get(projectKey)
+    return view ? { hostId: view.hostId, projectId: view.projectId } : null
+  }
+  function projectOfTerminal(terminalId: string): ProjectKey | null {
+    const known = terminalWorkspace.get(terminalId)
+    if (known !== undefined) return projectOfWorkspace(known)
+    for (const [workspaceId, entry] of agentsCache) {
+      if (entry.ok && entry.agents.some((a) => a.terminalId === terminalId)) return projectOfWorkspace(workspaceId)
+    }
+    return null
+  }
+  /** The one local project whose folder, or one of whose workspaces' folder, is named `folder`. */
+  function projectOfFolder(folder: string): ProjectKey | null {
+    const keys = new Set<string>()
+    for (const project of projects ?? []) {
+      if (project.folder === folder) keys.add(keyString({ hostId: project.hostId, projectId: project.id }))
+    }
+    for (const workspace of workspaces) {
+      if (workspace.folder === folder && workspace.projectKey !== null) keys.add(workspace.projectKey)
+    }
+    const local = [...keys].map((key) => lastViews.get(key)).filter((view) => view?.hostId === 'local')
+    if (local.length !== 1 || keys.size !== 1) return null
+    const view = local[0] as ProjectView
+    return { hostId: view.hostId, projectId: view.projectId }
+  }
+  const hookTalk = deps.talkHooks
+    ? createHookTalk({
+        clock,
+        resolver: {
+          terminalProject: projectOfTerminal,
+          workspaceProject: projectOfWorkspace,
+          sessionProject: projectOfFolder
+        },
+        isOn: () =>
+          !disposed && settings.talkAnimation && lease.active(clock.now()) && !host.consentBlocked(),
+        random: deps.random,
+        log: (line) => deps.log(line)
+      })
+    : null
+  const talk: TalkSource = hookTalk ?? noneTalkSource
 
   // --- host caches -------------------------------------------------------------------------
   let projects: ProjectRow[] | null = null
@@ -804,6 +853,13 @@ export function createCanvasWorker(deps: WorkerDeps): CanvasWorker {
       if (!lease.active(now) || host.consentBlocked()) return
       if (name === 'agent.status.changed') {
         const event = readAgentEvent(payload)
+        if (event.terminalId !== null && event.workspaceId !== null) {
+          terminalWorkspace.delete(event.terminalId)
+          terminalWorkspace.set(event.terminalId, event.workspaceId)
+          if (terminalWorkspace.size > TERMINAL_MAP_MAX) {
+            terminalWorkspace.delete(terminalWorkspace.keys().next().value as string)
+          }
+        }
         if (event.workspaceId !== null && event.state !== null) {
           hints.set(event.workspaceId, event.state)
           hintAt.set(event.workspaceId, now)
@@ -812,6 +868,16 @@ export function createCanvasWorker(deps: WorkerDeps): CanvasWorker {
         scheduleRefresh('status')
       } else {
         scheduleRefresh('full')
+      }
+    },
+
+    onHook(name, event) {
+      // Synchronous copy only; never throws into Orca's prompt or tool path (X3, X4, I9).
+      try {
+        if (name === 'agent.prompt.before') hookTalk?.onPrompt(event)
+        else hookTalk?.onTool(event)
+      } catch {
+        // A malformed event is ignored.
       }
     },
 

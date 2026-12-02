@@ -68,6 +68,19 @@ export const TALK_BOW_BASE = 24
 export const TALK_QUEUE_MAX = 5
 export const TALK_PENDING_MAX = 20
 export const TALK_STALE_MS = 15000
+/** Hook source: a send seen in a sender's tool call pairs with a receive up to this much later. */
+export const TALK_PAIR_WINDOW_MS = 10000
+/** Hook source: a send pairs with the receiver's later `orca orchestration check` up to this much
+ *  later. Orca nudges an agent only once it is idle, so a reading can lag the send by minutes. */
+export const TALK_CHECK_WINDOW_MS = 120000
+/** Hook source: sends kept for pairing. */
+export const TALK_SENDS_MAX = 20
+/** Hook source: how long a received message waits for its terminal to map to a project. */
+export const TALK_RESOLVE_WAIT_MS = 4000
+/** Hook source: how often an unmapped message is tried again. */
+export const TALK_RESOLVE_RETRY_MS = 500
+/** Hook source: at most this much of a tool input is scanned for an orchestration send. */
+export const TALK_TOOL_SCAN_CHARS = 4000
 
 // --- SRS §7.4 refresh, budgets, storage ---------------------------------------------------
 export const SNAPSHOT_POLL_MS = 10000

@@ -102,6 +102,11 @@ export function createShell(
   const partial = el('span', { class: 'footnote', text: S.footer.partial })
   const delayed = el('span', { class: 'footnote', text: S.footer.delayed })
   const bubbleButton = el('button', { class: 'text-button', on: { click: () => store.cycleBubbleMode() } })
+  const talkButton = el('button', {
+    class: 'text-button',
+    attrs: { 'aria-label': S.talk.label },
+    on: { click: () => store.toggleTalk() }
+  })
   const zoom = () => store.getState().layout.viewport.zoom
   const zoomOut = el('button', {
     class: 'icon-button',
@@ -126,6 +131,7 @@ export function createShell(
     partial,
     delayed,
     el('span', { class: 'spacer' }),
+    talkButton,
     bubbleButton,
     zoomGroup
   ])
@@ -197,6 +203,10 @@ export function createShell(
     hideIf(delayed, !state.snapshot.delayed)
     setText(bubbleButton, S.bubbleMode[state.settings.bubbleMode])
     bubbleButton.setAttribute('aria-label', S.bubbleModeLabel(state.settings.bubbleMode))
+    // FR-TALK-03: only when a talk source exists, on the canvas.
+    hideIf(talkButton, !isCanvas || state.features.talkSource === 'none')
+    setText(talkButton, state.settings.talkAnimation ? S.talk.on : S.talk.off)
+    talkButton.setAttribute('aria-pressed', String(state.settings.talkAnimation))
     hideIf(zoomGroup, !isCanvas)
     setText(zoomReset, S.zoomPercent(state.layout.viewport.zoom))
   }

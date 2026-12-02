@@ -230,7 +230,7 @@ export function startBridge(
     store.patch({ messages })
   }
 
-  // --- talk (§6.7; no source in v0.1, D1) ------------------------------------------------------
+  // --- talk (§6.7; source: worker hooks, see src/worker/hook-talk.ts) --------------------------
 
   function talkCtx(s: PanelState): TalkCtx {
     const hiddenInFolder = collapsedMembers(s)
@@ -351,6 +351,9 @@ export function startBridge(
     open: (key) => orca.plugin.request('canvas.open', key, { timeoutMs: REQUEST_OPEN_TIMEOUT_MS }),
     writeBubbleMode(mode) {
       orca.settings.set('bubbleMode', mode as JsonValue).catch(() => void rereadSettings())
+    },
+    writeTalkAnimation(on) {
+      orca.settings.set('talkAnimation', on).catch(() => void rereadSettings())
     },
     retrySnapshot: () => void requestSnapshot(),
     retrySave: () => layoutSync.retry(),
