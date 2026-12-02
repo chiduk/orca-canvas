@@ -1,5 +1,6 @@
 node_modules/
 .orca/
 .claude/
-dist/
+dist/*
+!dist/panel.html
 docs/

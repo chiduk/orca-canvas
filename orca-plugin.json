@@ -9,6 +9,7 @@
     "name": "Chiduk Song"
   },
   "license": "MIT",
+  "repository": "https://github.com/chiduk/orca-canvas",
   "engines": {
     "orca": ">=1.4.260"
   },
