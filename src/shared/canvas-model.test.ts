@@ -105,6 +105,7 @@ import {
 } from '../constants'
 import {
   avatarFor,
+  customColor,
   collapseGroup,
   createGroup,
   defaultAvatar,
@@ -743,4 +744,49 @@ test('listOrder drops prototype keys and sections of missing groups on read', ()
   const read = readLayout(raw)
   assert.deepEqual(Object.keys(read.layout.listOrder.projects).sort(), ['_', 'g'])
   assert.equal(Object.getPrototypeOf(read.layout.listOrder.projects), Object.prototype)
+})
+
+test('adding presets does not change any default avatar', () => {
+  // Recorded before rose/teal/mint/slate/coral/lilac were added: defaults hash over the first six.
+  const recorded: [string, string, string, string][] = [
+    ['local', 'a', 'mushroom', 'mono'],
+    ['local', 'b', 'alien', 'mono'],
+    ['ssh:box', 'a', 'cat', 'ocean'],
+    ['local', 'checkout', 'slime', 'sun'],
+    ['wsl:ubuntu', 'api', 'alien', 'moss'],
+    ['local', 'p0', 'frog', 'mono'],
+    ['local', 'p1', 'mushroom', 'mono'],
+    ['local', 'p17', 'robot', 'mono'],
+    ['local', 'p42', 'slime', 'grape'],
+    ['pair:x', 'web', 'mushroom', 'ocean']
+  ]
+  for (const [hostId, projectId, sprite, palette] of recorded) {
+    assert.deepEqual(defaultAvatar({ hostId, projectId }), { sprite, palette }, `${hostId}/${projectId}`)
+  }
+  const original = new Set(PALETTE_IDS.slice(0, 6))
+  for (let i = 0; i < 500; i += 1) {
+    assert.ok(original.has(defaultAvatar(k(`q${i}`)).palette), 'defaults only use the original six')
+  }
+})
+
+test('a custom colour is kept as lower-case #rrggbb; anything else draws the default', () => {
+  assert.equal(customColor('#3A7BD5'), '#3a7bd5')
+  for (const bad of ['#3a7bd', '#3a7bd5f', '#3a7bdg', 'red', '3a7bd5', '', null, 42]) {
+    assert.equal(customColor(bad), null, String(bad))
+  }
+  const withColor: ProjectPlacement = { ...place('x', 10, 10), avatar: { sprite: 'fox', palette: '#3A7BD5' } }
+  assert.deepEqual(avatarFor(withColor), { sprite: 'fox', palette: '#3a7bd5' })
+  const withBad: ProjectPlacement = { ...place('x', 10, 10), avatar: { sprite: 'fox', palette: '#zzzzzz' } }
+  assert.deepEqual(avatarFor(withBad), { sprite: 'fox', palette: defaultAvatar(k('x')).palette })
+  // Stored as written: readLayout keeps the raw value, as for any unknown palette name.
+  const read = readLayout({ schemaVersion: 1, projects: [withColor] })
+  assert.equal(read.layout.projects[0].avatar?.palette, '#3A7BD5')
+  // A new preset round-trips by name.
+  const lilac: ProjectPlacement = { ...place('x', 10, 10), avatar: { sprite: 'duck', palette: 'lilac' } }
+  assert.deepEqual(avatarFor(lilac), { sprite: 'duck', palette: 'lilac' })
+})
+
+test('Shuffle can pick the new presets', () => {
+  assert.equal(randomAvatar(() => 0.999).palette, 'lilac')
+  assert.equal(randomAvatar(() => 0).palette, 'mono')
 })

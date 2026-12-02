@@ -96,8 +96,12 @@ export const S = {
     shuffle: 'Shuffle',
     done: 'Done',
     close: 'Close',
+    custom: 'Custom color',
     current: (sprite: string, palette: string): string => `${sprite} · ${palette}`
   },
+  /** A preset's name, or `Custom #rrggbb` for a picked colour. */
+  paletteName: (palette: string): string =>
+    palette.startsWith('#') ? `Custom ${palette}` : (S.palette[palette as keyof typeof S.palette] ?? palette),
   sprite: {
     orca: 'Orca',
     cat: 'Cat',
@@ -110,7 +114,20 @@ export const S = {
     alien: 'Alien',
     duck: 'Duck'
   },
-  palette: { mono: 'Mono', ocean: 'Ocean', moss: 'Moss', ember: 'Ember', grape: 'Grape', sun: 'Sun' },
+  palette: {
+    mono: 'Mono',
+    ocean: 'Ocean',
+    moss: 'Moss',
+    ember: 'Ember',
+    grape: 'Grape',
+    sun: 'Sun',
+    rose: 'Rose',
+    teal: 'Teal',
+    mint: 'Mint',
+    slate: 'Slate',
+    coral: 'Coral',
+    lilac: 'Lilac'
+  },
   list: { ungrouped: 'Ungrouped' },
   open: {
     noWorkspace: 'No workspace to open',

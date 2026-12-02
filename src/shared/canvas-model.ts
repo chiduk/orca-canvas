@@ -42,10 +42,41 @@ export const SPRITE_IDS = [
   'alien',
   'duck'
 ] as const
-export const PALETTE_IDS = ['mono', 'ocean', 'moss', 'ember', 'grape', 'sun'] as const
+export const PALETTE_IDS = [
+  'mono',
+  'ocean',
+  'moss',
+  'ember',
+  'grape',
+  'sun',
+  'rose',
+  'teal',
+  'mint',
+  'slate',
+  'coral',
+  'lilac'
+] as const
+/** Defaults are hashed over the original six only, so adding presets never repaints a project
+ *  that has no stored choice. */
+const DEFAULT_PALETTE_IDS = PALETTE_IDS.slice(0, 6)
 
 export type SpriteId = (typeof SPRITE_IDS)[number]
 export type PaletteId = (typeof PALETTE_IDS)[number]
+/** A colour the person picked, stored in `avatar.palette` as lower-case `#rrggbb`. */
+export type CustomColor = `#${string}`
+export type AvatarPalette = PaletteId | CustomColor
+
+/** `#rrggbb` (any case) → lower-case; anything else → null. Older versions keep the value and
+ *  draw their default, as for any unknown palette name. */
+export function customColor(value: unknown): CustomColor | null {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)
+    ? (value.toLowerCase() as CustomColor)
+    : null
+}
+
+export function isCustomColor(palette: AvatarPalette): palette is CustomColor {
+  return palette.startsWith('#')
+}
 
 export type ProjectKey = { hostId: string; projectId: string }
 export type ProjectStatus = 'attention' | 'working' | 'none' | 'unknown'
@@ -1096,6 +1127,7 @@ export function moveListSection(
 
 /** A stable default, so a project keeps its look until the person picks one. */
 export function defaultAvatar(key: ProjectKey): { sprite: SpriteId; palette: PaletteId } {
+  // Hashed over DEFAULT_PALETTE_IDS (the original six): new presets must not change a default.
   const text = keyString(key)
   let hash = 0x811c9dc5
   for (let i = 0; i < text.length; i += 1) {
@@ -1104,14 +1136,16 @@ export function defaultAvatar(key: ProjectKey): { sprite: SpriteId; palette: Pal
   }
   return {
     sprite: SPRITE_IDS[hash % SPRITE_IDS.length],
-    palette: PALETTE_IDS[Math.floor(hash / SPRITE_IDS.length) % PALETTE_IDS.length]
+    palette: DEFAULT_PALETTE_IDS[Math.floor(hash / SPRITE_IDS.length) % DEFAULT_PALETTE_IDS.length]
   }
 }
 
-/** The avatar to draw: the stored choice when this version knows it, else the default. */
-export function avatarFor(placement: ProjectPlacement): { sprite: SpriteId; palette: PaletteId } {
+/** The avatar to draw: the stored choice when this version knows it (a preset name or a custom
+ *  `#rrggbb`), else the default. */
+export function avatarFor(placement: ProjectPlacement): { sprite: SpriteId; palette: AvatarPalette } {
   const fallback = defaultAvatar(placement)
+  const stored = placement.avatar?.palette
   const sprite = SPRITE_IDS.find((id) => id === placement.avatar?.sprite) ?? fallback.sprite
-  const palette = PALETTE_IDS.find((id) => id === placement.avatar?.palette) ?? fallback.palette
+  const palette = PALETTE_IDS.find((id) => id === stored) ?? customColor(stored) ?? fallback.palette
   return { sprite, palette }
 }

@@ -2,7 +2,7 @@
 // Geometry comes from canvas-model (groupBounds, anchor); this file only draws it. The frame body
 // lets presses through to the board (area select); only the header takes pointer input.
 import { S } from '../../strings'
-import type { PaletteId, ProjectStatus, Rect, SpriteId } from '../../shared/canvas-model'
+import type { AvatarPalette, ProjectStatus, Rect, SpriteId } from '../../shared/canvas-model'
 import { avatarElement } from '../avatars'
 import { el, svgIcon } from '../dom'
 
@@ -44,7 +44,7 @@ export type FolderModel = {
   count: number
   x: number
   y: number
-  avatars: readonly { sprite: SpriteId; palette: PaletteId }[]
+  avatars: readonly { sprite: SpriteId; palette: AvatarPalette }[]
   /** folderStatus over the drawn members; only working / attention draw a dot. */
   status: ProjectStatus
   dropTarget: boolean

@@ -1,19 +1,24 @@
-// Avatar picker dialog (design §10.2; FR-AVATAR-02). 10 characters × 6 colours, each with
-// aria-pressed on the current value; every change is saved at once with setAvatar (no undo,
-// [목업]); Shuffle picks both at random. Focus is trapped inside; Esc, an outside press, Done and
-// Close all close it and return focus to the tile.
+// Avatar picker dialog (design §10.2; FR-AVATAR-02). 10 characters × 12 preset colours plus a
+// custom colour, each with aria-pressed on the current value; every change is saved at once with
+// setAvatar (no undo, [목업]); Shuffle picks both at random from the presets. Focus is trapped
+// inside; Esc, an outside press, Done and Close all close it and return focus to the tile.
 import { S } from '../../strings'
 import {
   PALETTE_IDS,
   SPRITE_IDS,
   avatarFor,
+  customColor,
+  isCustomColor,
   keyString,
   randomAvatar,
   setAvatar,
-  type PaletteId,
+  type AvatarPalette,
   type SpriteId
 } from '../../shared/canvas-model'
-import { PALETTES, avatarElement } from '../avatars'
+import { PALETTES, avatarElement, shadesOf } from '../avatars'
+
+/** The custom swatch's chip before a colour is picked: a wheel of the presets' body colours. */
+const CUSTOM_WHEEL = `conic-gradient(${[...PALETTE_IDS, PALETTE_IDS[1]].map((id) => PALETTES[id].a).join(', ')})`
 import { el, svgIcon } from '../dom'
 import type { PanelState, PanelStore } from '../store'
 
@@ -36,9 +41,9 @@ export function openPicker(options: {
   const { store, key } = options
   let open = true
   let sprite: SpriteId | null = null
-  let palette: PaletteId | null = null
+  let palette: AvatarPalette | null = null
 
-  function choose(next: { sprite: SpriteId; palette: PaletteId }): void {
+  function choose(next: { sprite: SpriteId; palette: AvatarPalette }): void {
     store.updateLayout((layout) => setAvatar(layout, key, next))
   }
 
@@ -78,6 +83,37 @@ export function openPicker(options: {
     button.style.background = PALETTES[id].bg
     return button
   })
+  // Custom colour: the native colour input does the picking; the swatch button opens it. The
+  // value is saved on `change` (when the person settles), not on every `input` while dragging.
+  const customInput = el('input', {
+    class: 'picker-color-input',
+    attrs: { type: 'color', tabindex: '-1', 'aria-hidden': 'true' }
+  })
+  customInput.addEventListener('change', () => {
+    const color = customColor(customInput.value)
+    if (color && sprite) choose({ sprite, palette: color })
+  })
+  const customChip = el('span', { class: 'picker-chip' })
+  const customButton = el(
+    'button',
+    {
+      class: 'picker-swatch picker-custom',
+      attrs: { 'aria-label': S.picker.custom, 'aria-pressed': 'false' },
+      on: {
+        click: () => {
+          customInput.value = palette ? shadesOf(palette).a : PALETTES.ocean.a
+          const opener = customInput as HTMLInputElement & { showPicker?: () => void }
+          try {
+            if (opener.showPicker) opener.showPicker()
+            else opener.click()
+          } catch {
+            opener.click()
+          }
+        }
+      }
+    },
+    [customChip]
+  )
   const shuffle = el('button', {
     class: 'text-button',
     text: S.picker.shuffle,
@@ -91,7 +127,11 @@ export function openPicker(options: {
     el('div', { class: 'picker-sprites', attrs: { role: 'group', 'aria-label': S.picker.character } }, spriteButtons),
     el('div', { class: 'picker-label', text: S.picker.colors, attrs: { 'aria-hidden': 'true' } }),
     el('div', { class: 'picker-row' }, [
-      el('div', { class: 'picker-swatches', attrs: { role: 'group', 'aria-label': S.picker.colors } }, paletteButtons),
+      el('div', { class: 'picker-swatches', attrs: { role: 'group', 'aria-label': S.picker.colors } }, [
+        ...paletteButtons,
+        customButton,
+        customInput
+      ]),
       el('span', { class: 'spacer' }),
       shuffle,
       done
@@ -99,7 +139,7 @@ export function openPicker(options: {
   ])
 
   function focusables(): HTMLButtonElement[] {
-    return [closeButton, ...spriteButtons, ...paletteButtons, shuffle, done]
+    return [closeButton, ...spriteButtons, ...paletteButtons, customButton, shuffle, done]
   }
 
   root.addEventListener('keydown', (event) => {
@@ -157,8 +197,8 @@ export function openPicker(options: {
     const paletteChanged = choice.palette !== palette
     sprite = choice.sprite
     palette = choice.palette
-    current.textContent = S.picker.current(S.sprite[sprite], S.palette[palette])
-    preview.replaceChildren(avatarElement(sprite, palette))
+    current.textContent = S.picker.current(S.sprite[choice.sprite], S.paletteName(choice.palette))
+    preview.replaceChildren(avatarElement(choice.sprite, choice.palette))
     spriteButtons.forEach((button, i) => {
       if (paletteChanged) button.replaceChildren(avatarElement(SPRITE_IDS[i], choice.palette))
       button.setAttribute('aria-pressed', String(SPRITE_IDS[i] === choice.sprite))
@@ -166,6 +206,11 @@ export function openPicker(options: {
     paletteButtons.forEach((button, i) => {
       button.setAttribute('aria-pressed', String(PALETTE_IDS[i] === choice.palette))
     })
+    const custom = isCustomColor(choice.palette)
+    customButton.setAttribute('aria-pressed', String(custom))
+    customButton.setAttribute('aria-label', custom ? S.paletteName(choice.palette) : S.picker.custom)
+    customButton.style.background = custom ? shadesOf(choice.palette).bg : ''
+    customChip.style.background = custom ? choice.palette : CUSTOM_WHEEL
   }
 
   options.overlay.append(root)

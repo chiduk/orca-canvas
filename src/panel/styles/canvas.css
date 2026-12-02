@@ -690,8 +690,27 @@
   gap: 6px;
 }
 
-.picker-row {
+.picker-row,
+.picker-swatches {
   flex-wrap: wrap;
+}
+
+.picker-swatches {
+  position: relative;
+}
+
+/* The native colour input is opened by the Custom swatch; it stays in the layout (so the system
+   picker can anchor to it) but is invisible and out of the tab order. */
+.picker-color-input {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .picker-swatch {

@@ -4,7 +4,7 @@
 // Every write is guarded so a re-render that changes nothing touches nothing (N8).
 import { TILE_W } from '../../constants'
 import { S } from '../../strings'
-import type { PaletteId, SpriteId } from '../../shared/canvas-model'
+import type { AvatarPalette, SpriteId } from '../../shared/canvas-model'
 import type { BubbleMessage } from '../../protocol'
 import { avatarElement } from '../avatars'
 import { el, svgIcon } from '../dom'
@@ -21,7 +21,7 @@ export type TileModel = {
   /** null before the first snapshot (G6): placeholder label, not openable. */
   name: string | null
   sprite: SpriteId
-  palette: PaletteId
+  palette: AvatarPalette
   status: 'working' | 'attention' | null
   /** Accessible name (S.tile.name / S.tile.loadingName). */
   label: string

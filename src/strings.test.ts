@@ -1,4 +1,5 @@
 import { assert, test } from 'orca/testing'
+import { PALETTE_IDS } from './shared/canvas-model'
 import { S } from './strings'
 
 const BANNED = /\b(please|simply|just)\b/i
@@ -48,4 +49,10 @@ test('folder name carries status like a tile name', () => {
   assert.equal(S.group.folderWithStatus('Product', 5, 'working'), 'Product · 5, Agent working, Click to expand')
   assert.equal(S.group.folderWithStatus('Product', 5, 'none'), 'Product · 5, Click to expand')
   assert.equal(S.group.folderWithStatus('Product', 5, 'unknown'), 'Product · 5, Click to expand')
+})
+
+test('every palette has a name; a custom colour reads as Custom #rrggbb', () => {
+  for (const id of PALETTE_IDS) assert.ok(S.palette[id].length > 0, id)
+  assert.equal(S.paletteName('lilac'), 'Lilac')
+  assert.equal(S.paletteName('#3a7bd5'), 'Custom #3a7bd5')
 })
