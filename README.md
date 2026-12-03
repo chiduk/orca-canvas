@@ -3,6 +3,10 @@
 An [Orca](https://orca.dev) plugin that shows your projects as pixel-art avatars on a canvas you
 arrange and group, with each agent's status and latest message.
 
+<p align="center">
+  <img src="media/demo.gif" width="400" alt="Project Canvas: one agent's avatar flies across the canvas to another, status dots change and message bubbles appear">
+</p>
+
 - **Canvas:** one tile per project, on every host. Drag, nudge, zoom and area-select; the layout is
   saved.
 - **Groups:** group tiles, drag them in and out, collapse a group to a folder, rename, ungroup or

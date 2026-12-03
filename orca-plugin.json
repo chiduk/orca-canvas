@@ -3,13 +3,37 @@
   "manifestVersion": 2,
   "id": "project-canvas",
   "name": "Project Canvas",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "See your projects as avatars on a free-form canvas: drag, group, and watch what each agent is doing.",
   "author": {
     "name": "Chiduk Song"
   },
   "license": "MIT",
   "repository": "https://github.com/chiduk/orca-canvas",
+  "cover": {
+    "path": "media/cover.png",
+    "alt": "Project Canvas in Orca's right sidebar: project avatars on a canvas, with one agent's avatar flying to another"
+  },
+  "screenshots": [
+    {
+      "path": "media/talk.png",
+      "alt": "shop-api's avatar flying along a dashed arc to shop-web",
+      "caption": "When one agent messages another, its avatar flies across the canvas.",
+      "theme": "dark"
+    },
+    {
+      "path": "media/status.png",
+      "alt": "A blue working dot on two projects, an amber ring on mobile-app, and their message bubbles",
+      "caption": "Status dots and each agent's latest message.",
+      "theme": "dark"
+    },
+    {
+      "path": "media/groups.png",
+      "alt": "A shop group of three projects above three more projects, with a message on its way to docs-site",
+      "caption": "Drag, group and arrange projects; the layout is saved.",
+      "theme": "dark"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.260"
   },
