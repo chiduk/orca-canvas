@@ -8,9 +8,12 @@ import {
   dropProject,
   dropTargetAt,
   keyString,
+  groupBounds,
   moveGroup,
+  resizeGroup,
   tilesInRect,
-  type Point
+  type Point,
+  type Rect
 } from '../../shared/canvas-model'
 import type { PanelStore } from '../store'
 import type { Renderer } from './render'
@@ -44,11 +47,30 @@ export type PointerController = {
 type Press =
   | { kind: 'tile'; key: string; start: Point; offset: Point; shift: boolean; at: number; moved: boolean; last: Point }
   | { kind: 'group'; groupId: string; folder: boolean; start: Point; origin: Point; moved: boolean; delta: Point }
+  | { kind: 'resize'; groupId: string; edge: string; start: Point; origin: Point; from: Rect; moved: boolean; rect: Rect }
   | { kind: 'empty'; start: Point; origin: Point; shift: boolean; moved: boolean; keys: string[] }
   | { kind: 'pan'; last: Point }
 
 function distance(a: Point, b: Point): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+}
+
+/** The frame `from` with the dragged edges (n/s/e/w letters of `edge`) moved by (dx, dy). */
+function resized(from: Rect, edge: string, dx: number, dy: number): Rect {
+  let { x, y, w, h } = from
+  if (edge.includes('w')) {
+    x += dx
+    w -= dx
+  } else if (edge.includes('e')) {
+    w += dx
+  }
+  if (edge.includes('n')) {
+    y += dy
+    h -= dy
+  } else if (edge.includes('s')) {
+    h += dy
+  }
+  return { x, y, w, h }
 }
 
 export function createPointer(deps: PointerDeps): PointerController {
@@ -97,8 +119,16 @@ export function createPointer(deps: PointerDeps): PointerController {
     if (target.closest('.pencil, .open-feedback, .group-button, .rename-input')) return
     const start = client(event)
     const point = viewport.toCanvas(start.x, start.y)
+    const handle = target.closest<HTMLElement>('.group-resize')
     const slot = target.closest<HTMLElement>('.tile-slot')
-    if (slot?.dataset.key) {
+    if (handle?.dataset.group && handle.dataset.edge) {
+      const state = store.getState()
+      const group = state.layout.groups.find((g) => g.id === handle.dataset.group)
+      const from = group && !group.collapsed ? groupBounds(state.layout, group, { visible: state.visible }) : null
+      if (!group || !from) return
+      event.preventDefault()
+      press = { kind: 'resize', groupId: group.id, edge: handle.dataset.edge, start, origin: point, from, moved: false, rect: from }
+    } else if (slot?.dataset.key) {
       const key = slot.dataset.key
       const placement = store.getState().layout.projects.find((p) => keyString(p) === key)
       if (!placement) return
@@ -133,7 +163,7 @@ export function createPointer(deps: PointerDeps): PointerController {
 
   function beginDrag(): void {
     if (pointerId !== null) board.setPointerCapture(pointerId)
-    if (press?.kind === 'tile' || press?.kind === 'group') {
+    if (press?.kind === 'tile' || press?.kind === 'group' || press?.kind === 'resize') {
       store.setHover(null)
       store.beginGesture('drag')
     }
@@ -166,6 +196,9 @@ export function createPointer(deps: PointerDeps): PointerController {
     } else if (press.kind === 'group') {
       press.delta = { x: point.x - press.origin.x, y: point.y - press.origin.y }
       renderer.setPreview({ kind: 'group', groupId: press.groupId, dx: press.delta.x, dy: press.delta.y })
+    } else if (press.kind === 'resize') {
+      press.rect = resized(press.from, press.edge, point.x - press.origin.x, point.y - press.origin.y)
+      renderer.setPreview({ kind: 'resize', groupId: press.groupId, rect: press.rect })
     } else {
       const rect = { x: press.origin.x, y: press.origin.y, w: point.x - press.origin.x, h: point.y - press.origin.y }
       press.keys = tilesInRect(state.layout, rect, state.visible)
@@ -223,6 +256,16 @@ export function createPointer(deps: PointerDeps): PointerController {
         renderer.setPreview(null)
       } else if (done.folder) {
         deps.expand(done.groupId)
+      }
+      return
+    }
+
+    if (done.kind === 'resize') {
+      if (done.moved) {
+        const { groupId, rect } = done
+        store.endGesture()
+        store.updateLayout((layout, s) => resizeGroup(layout, groupId, rect, s.visible))
+        renderer.setPreview(null)
       }
       return
     }

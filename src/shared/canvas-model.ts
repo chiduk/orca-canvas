@@ -96,6 +96,9 @@ export type CanvasGroup = {
   collapsed: boolean
   /** The folder tile's place while collapsed. */
   anchor: { x: number; y: number }
+  /** The frame as the person sized it by dragging its border (canvas units). The drawn frame is
+   *  its union with the members' bounds, so it never cuts a tile off. Absent = fit to members. */
+  box?: Rect
 }
 export type CanvasLayout = {
   schemaVersion: typeof SCHEMA_VERSION
@@ -263,7 +266,26 @@ function readGroup(value: unknown): CanvasGroup | null {
   const anchor = isRecord(value.anchor) && finite(value.anchor.x) && finite(value.anchor.y)
     ? { x: clampCoord(value.anchor.x), y: clampCoord(value.anchor.y) }
     : { x: CANVAS_MIN_XY, y: CANVAS_MIN_XY }
-  return { id: value.id, name, collapsed: value.collapsed === true, anchor }
+  const group: CanvasGroup = { id: value.id, name, collapsed: value.collapsed === true, anchor }
+  const box = isRecord(value.box) ? normalizeBox(value.box) : null
+  if (box) group.box = box
+  return group
+}
+
+// A frame reaches this far past the members' coordinates (groupBounds), so a box may too.
+const BOX_MIN = CANVAS_MIN_XY - GROUP_PAD - GROUP_SIDE_INSET - GROUP_HEAD_H - BUBBLE_RESERVE_H
+const BOX_MAX = CANVAS_MAX_XY + TILE_W + TILE_H + GROUP_PAD + GROUP_SIDE_INSET
+
+/** Rounded edges kept in [BOX_MIN, BOX_MAX]; null when not finite or empty. */
+function normalizeBox(value: Record<string, unknown>): Rect | null {
+  const { x, y, w, h } = value
+  if (!finite(x) || !finite(y) || !finite(w) || !finite(h)) return null
+  const left = clamp(Math.round(x), BOX_MIN, BOX_MAX)
+  const top = clamp(Math.round(y), BOX_MIN, BOX_MAX)
+  const right = clamp(Math.round(x + w), BOX_MIN, BOX_MAX)
+  const bottom = clamp(Math.round(y + h), BOX_MIN, BOX_MAX)
+  if (right <= left || bottom <= top) return null
+  return { x: left, y: top, w: right - left, h: bottom - top }
 }
 
 /**
@@ -512,12 +534,72 @@ export function groupBounds(
   const minY = Math.min(...members.map((p) => p.y))
   const maxX = Math.max(...members.map((p) => p.x))
   const maxY = Math.max(...members.map((p) => p.y))
-  return {
+  const fit = {
     x: minX - GROUP_PAD - GROUP_SIDE_INSET,
     y: minY - GROUP_PAD - GROUP_HEAD_H - BUBBLE_RESERVE_H,
     w: maxX + TILE_W - minX + 2 * GROUP_PAD + 2 * GROUP_SIDE_INSET,
     h: maxY + TILE_H - minY + 2 * GROUP_PAD + GROUP_HEAD_H + BUBBLE_RESERVE_H
   }
+  return group.box ? union(fit, group.box) : fit
+}
+
+function union(a: Rect, b: Rect): Rect {
+  const x = Math.min(a.x, b.x)
+  const y = Math.min(a.y, b.y)
+  return {
+    x,
+    y,
+    w: Math.max(a.x + a.w, b.x + b.w) - x,
+    h: Math.max(a.y + a.h, b.y + b.h) - y
+  }
+}
+
+function withBox(group: CanvasGroup, box: Rect | null): CanvasGroup {
+  const { box: _old, ...rest } = group
+  return box ? { ...rest, box } : rest
+}
+
+/** Border drag: the frame becomes `rect`, grown where needed so it still holds every member (the
+ *  visible ones when a set is given). A rect that fits the members exactly clears the box.
+ *  Collapsed group or no member to measure → no-op. */
+export function resizeGroup(
+  layout: CanvasLayout,
+  groupId: string,
+  rect: Rect,
+  visible?: ReadonlySet<string>
+): CanvasLayout {
+  const group = layout.groups.find((g) => g.id === groupId)
+  if (!group || group.collapsed) return layout
+  const fit = groupBounds(layout, withBox(group, null), { visible })
+  const want = normalizeBox(rect)
+  if (!fit || !want) return layout
+  const next = union(fit, want)
+  const fits = next.x === fit.x && next.y === fit.y && next.w === fit.w && next.h === fit.h
+  const box = fits ? null : next
+  const same = box === null
+    ? group.box === undefined
+    : group.box !== undefined &&
+      group.box.x === box.x && group.box.y === box.y && group.box.w === box.w && group.box.h === box.h
+  return same ? layout : mapGroup(layout, groupId, (g) => withBox(g, box))
+}
+
+/** Keyboard resize: moves the right and bottom edges by (dw, dh). */
+export function resizeGroupBy(
+  layout: CanvasLayout,
+  groupId: string,
+  dw: number,
+  dh: number,
+  visible?: ReadonlySet<string>
+): CanvasLayout {
+  const group = layout.groups.find((g) => g.id === groupId)
+  const bounds = group ? groupBounds(layout, group, { visible }) : null
+  if (!bounds) return layout
+  return resizeGroup(layout, groupId, { ...bounds, w: bounds.w + dw, h: bounds.h + dh }, visible)
+}
+
+/** `Fit to tiles`: drops the sized box so the frame hugs its members again. */
+export function fitGroup(layout: CanvasLayout, groupId: string): CanvasLayout {
+  return mapGroup(layout, groupId, (g) => (g.box ? withBox(g, null) : g))
 }
 
 /** The group whose bounds contain point; the last in layout.groups wins. Edges are inside. */
@@ -732,7 +814,8 @@ export function moveGroup(layout: CanvasLayout, groupId: string, dx: number, dy:
   )
   return mapGroup(moved, groupId, (g) => ({
     ...g,
-    anchor: { x: clampCoord(g.anchor.x + ddx), y: clampCoord(g.anchor.y + ddy) }
+    anchor: { x: clampCoord(g.anchor.x + ddx), y: clampCoord(g.anchor.y + ddy) },
+    ...(g.box ? { box: { ...g.box, x: g.box.x + ddx, y: g.box.y + ddy } } : {})
   }))
 }
 

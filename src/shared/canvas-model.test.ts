@@ -112,6 +112,7 @@ import {
   dropProject,
   dropTargetAt,
   expandGroup,
+  fitGroup,
   fitLayout,
   folderStatus,
   groupBounds,
@@ -130,6 +131,8 @@ import {
   randomAvatar,
   reconcileSnapshot,
   renameGroup,
+  resizeGroup,
+  resizeGroupBy,
   runMigrations,
   setAvatar,
   setProjectsGroup,
@@ -294,6 +297,60 @@ test('groupBounds follows the SRS formula', () => {
   assert.equal(groupBounds(layout, layout.groups[0], { visible: new Set() }), null)
   const shut = { ...layout.groups[0], collapsed: true, anchor: { x: 5, y: 6 } }
   assert.deepEqual(groupBounds(layout, shut), { x: 5, y: 6, w: 80, h: 96 })
+})
+
+test('resizeGroup stores a box that never cuts a member off; fitting clears it', () => {
+  const layout = layoutWith([place('a', 100, 200, 'g'), place('b', 228, 356, 'g')], [group('g')])
+  const fit = { x: 72, y: 94, w: 256, h: 358 }
+  // Grow right and down.
+  const grown = resizeGroup(layout, 'g', { ...fit, w: 400, h: 500 })
+  assert.deepEqual(grown.groups[0].box, { x: 72, y: 94, w: 400, h: 500 })
+  assert.deepEqual(groupBounds(grown, grown.groups[0]), { x: 72, y: 94, w: 400, h: 500 })
+  // Shrinking past the members stops at them; landing exactly on the fit clears the box.
+  const shrunk = resizeGroup(grown, 'g', { x: 200, y: 300, w: 10, h: 10 })
+  assert.equal(shrunk.groups[0].box, undefined)
+  assert.deepEqual(groupBounds(shrunk, shrunk.groups[0]), fit)
+  // Same box again → same object.
+  assert.equal(resizeGroup(grown, 'g', { x: 72, y: 94, w: 400, h: 500 }), grown)
+  // Left edge out, right edge in: only the left side grows.
+  const left = resizeGroup(layout, 'g', { x: 20, y: 94, w: 100, h: 358 })
+  assert.deepEqual(left.groups[0].box, { x: 20, y: 94, w: 308, h: 358 })
+  // Collapsed → no-op.
+  const shut = layoutWith(layout.projects, [group('g', 'g', true)])
+  assert.equal(resizeGroup(shut, 'g', { ...fit, w: 900 }), shut)
+})
+
+test('a resized group moves its box, keeps it when a member moves, and fits on request', () => {
+  const layout = layoutWith([place('a', 100, 200, 'g'), place('b', 228, 356, 'g')], [group('g')])
+  const grown = resizeGroupBy(layout, 'g', 64, 16)
+  assert.deepEqual(grown.groups[0].box, { x: 72, y: 94, w: 320, h: 374 })
+  const moved = moveGroup(grown, 'g', 10, 20)
+  assert.deepEqual(moved.groups[0].box, { x: 82, y: 114, w: 320, h: 374 })
+  // A member dragged past the box widens the frame (union) without changing the box.
+  const out = moveProject(grown, ks('b'), { x: 500, y: 356 })
+  assert.deepEqual(out.groups[0].box, grown.groups[0].box)
+  assert.deepEqual(groupBounds(out, out.groups[0]), { x: 72, y: 94, w: 528, h: 374 })
+  // A tile dropped in the empty part of the box joins the group.
+  const withFree = layoutWith([...grown.projects, place('c', 900, 900)], grown.groups)
+  assert.equal(dropTargetAt(withFree, { x: 380, y: 450 }), 'g')
+  const fitted = fitGroup(grown, 'g')
+  assert.equal(fitted.groups[0].box, undefined)
+  assert.equal(fitGroup(fitted, 'g'), fitted)
+  // Collapse puts the folder at the box's origin.
+  assert.deepEqual(collapseGroup(resizeGroup(layout, 'g', { x: 40, y: 50, w: 300, h: 400 }), 'g').groups[0].anchor, {
+    x: 40,
+    y: 50
+  })
+})
+
+test('readLayout keeps a valid group box and drops a broken one', () => {
+  const base = JSON.parse(JSON.stringify(stored))
+  base.groups[0].box = { x: 10.4, y: 20, w: 300, h: 200 }
+  assert.deepEqual(readLayout(base).layout.groups[0].box, { x: 10, y: 20, w: 300, h: 200 })
+  base.groups[0].box = { x: 10, y: 20, w: -5, h: 200 }
+  assert.equal('box' in readLayout(base).layout.groups[0], false)
+  base.groups[0].box = { x: 'a', y: 20, w: 5, h: 200 }
+  assert.equal('box' in readLayout(base).layout.groups[0], false)
 })
 
 test('createGroup keeps coordinates and names Group n with the smallest unused n', () => {

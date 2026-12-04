@@ -97,6 +97,7 @@ export const S = {
     collapse: 'Collapse',
     expand: 'Expand',
     tidy: 'Tidy up',
+    fit: 'Fit to tiles',
     ungroup: 'Ungroup',
     open: 'Open',
     changeAvatar: 'Change avatar',

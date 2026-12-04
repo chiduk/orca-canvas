@@ -1,6 +1,7 @@
 // Group frame + header, and the folder tile of a collapsed group (design §10.2; FR-GROUP-03/04).
 // Geometry comes from canvas-model (groupBounds, anchor); this file only draws it. The frame body
-// lets presses through to the board (area select); only the header takes pointer input.
+// lets presses through to the board (area select); only the header and the border handles take
+// pointer input.
 import { S } from '../../strings'
 import type { AvatarPalette, ProjectStatus, Rect, SpriteId } from '../../shared/canvas-model'
 import { avatarElement } from '../avatars'
@@ -37,7 +38,13 @@ export type FrameHandle = {
   readonly head: HTMLElement
   update(model: FrameModel): void
   setPosition(x: number, y: number): void
+  /** Position and size, for a resize preview. */
+  setBounds(bounds: Rect): void
 }
+
+/** Border handles: pointer only (the keyboard path is Alt+arrows on the title, keyboard.ts). */
+export const RESIZE_EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const
+export type ResizeEdge = (typeof RESIZE_EDGES)[number]
 
 export type FolderModel = {
   name: string
@@ -102,9 +109,20 @@ export function createFrame(id: string, actions: GroupActions): FrameHandle {
     svgIcon(UNGROUP_ICON, 14)
   ])
   const head = el('div', { class: 'group-head', attrs: { 'data-group': id } }, [title, collapse, more, ungroup])
-  const root = el('section', { class: 'group', attrs: { role: 'group' } }, [head])
+  const handles = RESIZE_EDGES.map((edge) =>
+    el('div', { class: `group-resize ${edge}`, attrs: { 'aria-hidden': 'true', 'data-group': id, 'data-edge': edge } })
+  )
+  const root = el('section', { class: 'group', attrs: { role: 'group' } }, [head, ...handles])
   const setPosition = positioner(root)
   let size = ''
+  function setBounds(bounds: Rect): void {
+    setPosition(bounds.x, bounds.y)
+    const nextSize = `${bounds.w}x${bounds.h}`
+    if (nextSize === size) return
+    size = nextSize
+    root.style.width = `${bounds.w}px`
+    root.style.height = `${bounds.h}px`
+  }
 
   return {
     id,
@@ -113,14 +131,9 @@ export function createFrame(id: string, actions: GroupActions): FrameHandle {
     nameText,
     head,
     setPosition,
+    setBounds,
     update(m) {
-      setPosition(m.bounds.x, m.bounds.y)
-      const nextSize = `${m.bounds.w}x${m.bounds.h}`
-      if (nextSize !== size) {
-        size = nextSize
-        root.style.width = `${m.bounds.w}px`
-        root.style.height = `${m.bounds.h}px`
-      }
+      setBounds(m.bounds)
       setText(nameText, m.name)
       setText(count, String(m.count))
       setAttr(root, 'aria-label', m.name)

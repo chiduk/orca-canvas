@@ -1,8 +1,9 @@
 // Canvas key map (design §10.4; FR-A11Y-01). Ignored while a text input has focus (A2). Every drag
-// has a keyboard path: arrows move tiles and groups, the tile menu changes groups. Delete and
+// has a keyboard path: arrows move tiles and groups, Alt+arrows resize a group's frame (right and
+// bottom edges), the tile menu changes groups. Delete and
 // Backspace never remove a project (A6): on a tile they do nothing; on a group they ungroup only.
 import { NUDGE_LARGE_PX, NUDGE_PX } from '../../constants'
-import { moveGroup, nudgeProjects } from '../../shared/canvas-model'
+import { moveGroup, nudgeProjects, resizeGroupBy } from '../../shared/canvas-model'
 import { isMod, isTextInput } from '../dom'
 import type { PanelStore } from '../store'
 
@@ -127,6 +128,12 @@ export function createKeyboard(deps: KeyboardDeps): KeyboardController {
         event.preventDefault()
         if (isFolder) deps.expand(groupId)
         else deps.collapse(groupId)
+      } else if (arrow && event.altKey && !isFolder) {
+        event.preventDefault()
+        store.updateLayout(
+          (layout, s) => resizeGroupBy(layout, groupId, arrow[0] * step, arrow[1] * step, s.visible),
+          { save: 'debounced' }
+        )
       } else if (arrow) {
         event.preventDefault()
         store.updateLayout((layout) => moveGroup(layout, groupId, arrow[0] * step, arrow[1] * step), {

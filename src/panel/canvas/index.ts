@@ -7,6 +7,7 @@ import {
   collapseGroup,
   createGroup,
   expandGroup,
+  fitGroup,
   groupMembers,
   keyString,
   readingOrder,
@@ -76,6 +77,7 @@ function createCanvasView({ store, shell }: ViewContext): View {
     collapse: (id) => applyThenFocus((l, s) => collapseGroup(l, id, s.visible), { kind: 'folder', id }),
     expand: (id) => applyThenFocus((l) => expandGroup(l, id), { kind: 'title', id }),
     tidy: (id) => void store.updateLayout((l, s) => tidyGroup(l, id, s.visible)),
+    fit: (id) => void store.updateLayout((l) => fitGroup(l, id)),
     ungroup(id) {
       const state = store.getState()
       const first = readingOrder(groupMembers(state.layout, id, state.visible))[0]

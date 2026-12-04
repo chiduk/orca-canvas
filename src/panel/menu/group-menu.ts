@@ -1,5 +1,6 @@
-// Group menu (design §10.4; FR-GROUP-05, D3): `Rename · Collapse|Expand · Tidy up · — · Ungroup`.
-// `Tidy up` only for an expanded group (FR-GROUP-07 A1); no `Open all in new window` (OI-10) and a
+// Group menu (design §10.4; FR-GROUP-05, D3): `Rename · Collapse|Expand · Tidy up · Fit to tiles ·
+// — · Ungroup`. `Tidy up` only for an expanded group (FR-GROUP-07 A1); `Fit to tiles` only for an
+// expanded group whose frame was resized; no `Open all in new window` (OI-10) and a
 // single `Ungroup` (D3). The actions are the same ones the header buttons and keys use.
 import { S } from '../../strings'
 import type { PanelStore } from '../store'
@@ -10,6 +11,7 @@ export type GroupMenuActions = {
   collapse(groupId: string): void
   expand(groupId: string): void
   tidy(groupId: string): void
+  fit(groupId: string): void
   ungroup(groupId: string): void
 }
 
@@ -23,6 +25,9 @@ export function groupMenuItems(context: { store: PanelStore; groupId: string; ac
       ? { kind: 'item', label: S.menu.expand, run: () => actions.expand(groupId) }
       : { kind: 'item', label: S.menu.collapse, run: () => actions.collapse(groupId) },
     ...(group.collapsed ? [] : [{ kind: 'item', label: S.menu.tidy, run: () => actions.tidy(groupId) } as const]),
+    ...(group.collapsed || !group.box
+      ? []
+      : [{ kind: 'item', label: S.menu.fit, run: () => actions.fit(groupId) } as const]),
     { kind: 'separator' },
     { kind: 'item', label: S.menu.ungroup, run: () => actions.ungroup(groupId) }
   ]

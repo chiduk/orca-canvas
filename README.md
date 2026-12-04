@@ -9,8 +9,8 @@ arrange and group, with each agent's status and latest message.
 
 - **Canvas:** one tile per project, on every host. Drag, nudge, zoom and area-select; the layout is
   saved.
-- **Groups:** group tiles, drag them in and out, collapse a group to a folder, rename, ungroup or
-  tidy up.
+- **Groups:** group tiles, drag them in and out, resize a group's frame by its border (Alt+arrows
+  on the title), collapse a group to a folder, rename, ungroup or tidy up.
 - **Avatars:** each project gets a stable avatar; double-click one to pick from 10 sprites and
   12 palettes, or any colour.
 - **Status:** a dot shows whether a project's agent is working or needs you.

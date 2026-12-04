@@ -317,6 +317,49 @@
   opacity: 0.05;
 }
 
+/* Border handles (resize). They straddle the border; corners sit above edges. */
+.group-resize {
+  position: absolute;
+  z-index: 1;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.group-resize.n,
+.group-resize.s {
+  left: 8px;
+  right: 8px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.group-resize.e,
+.group-resize.w {
+  top: 8px;
+  bottom: 8px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.group-resize.n { top: -5px; }
+.group-resize.s { bottom: -5px; }
+.group-resize.e { right: -5px; }
+.group-resize.w { left: -5px; }
+
+.group-resize.ne,
+.group-resize.nw,
+.group-resize.se,
+.group-resize.sw {
+  width: 14px;
+  height: 14px;
+  z-index: 2;
+}
+
+.group-resize.ne { top: -5px; right: -5px; cursor: nesw-resize; }
+.group-resize.sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+.group-resize.nw { top: -5px; left: -5px; cursor: nwse-resize; }
+.group-resize.se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+
 .group-head {
   height: 30px;
   display: flex;

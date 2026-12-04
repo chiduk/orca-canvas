@@ -12,6 +12,7 @@ import {
   groupMembers,
   keyString,
   moveGroup,
+  resizeGroup,
   readingOrder,
   type CanvasLayout,
   type Point,
@@ -28,6 +29,8 @@ import type { Viewport } from './viewport'
 export type Preview =
   | { kind: 'tile'; key: string; x: number; y: number; target: string | null }
   | { kind: 'group'; groupId: string; dx: number; dy: number }
+  /** A border drag: the frame the pointer asks for (resizeGroup clamps it to the members). */
+  | { kind: 'resize'; groupId: string; rect: Rect }
 
 export type Renderer = {
   render(state: PanelState): void
@@ -199,6 +202,9 @@ export function createRenderer(options: {
     const moving = preview?.kind === 'group' ? preview.groupId : null
     const delta =
       preview?.kind === 'group' ? groupDelta(layout, preview.groupId, preview.dx, preview.dy) : { x: 0, y: 0 }
+    // A resize preview changes only that group's box.
+    const framed =
+      preview?.kind === 'resize' ? resizeGroup(layout, preview.groupId, preview.rect, visible) : layout
     const only = state.selection.size === 1 ? [...state.selection][0] : null
     const extentRects: Rect[] = []
     const frameNodes: HTMLElement[] = []
@@ -207,9 +213,9 @@ export function createRenderer(options: {
 
     // Group frames, in creation order.
     const frameModels: { handle: FrameHandle; bounds: Rect; name: string; count: number; id: string }[] = []
-    for (const group of layout.groups) {
+    for (const group of framed.groups) {
       if (group.collapsed) continue
-      const bounds = groupBounds(layout, group, { visible, excludeKey: dragKey })
+      const bounds = groupBounds(framed, group, { visible, excludeKey: dragKey })
       if (!bounds) continue
       const shifted = group.id === moving ? { ...bounds, x: bounds.x + delta.x, y: bounds.y + delta.y } : bounds
       let handle = frames.get(group.id)
@@ -361,6 +367,7 @@ export function createRenderer(options: {
     if (a === null || b === null) return a === b
     if (a.kind === 'tile' && b.kind === 'tile') return a.key === b.key
     if (a.kind === 'group' && b.kind === 'group') return a.groupId === b.groupId
+    if (a.kind === 'resize' && b.kind === 'resize') return a.groupId === b.groupId
     return false
   }
 
@@ -404,6 +411,11 @@ export function createRenderer(options: {
         const bounds = groupBounds(layout, group, { visible: last.visible })
         if (bounds && !group.collapsed) frames.get(group.id)?.setPosition(bounds.x + d.x, bounds.y + d.y)
         if (group.collapsed) folders.get(group.id)?.setPosition(group.anchor.x + d.x, group.anchor.y + d.y)
+      } else if (next?.kind === 'resize') {
+        const layout = resizeGroup(last.layout, next.groupId, next.rect, last.visible)
+        const group = layout.groups.find((g) => g.id === next.groupId)
+        const bounds = group ? groupBounds(layout, group, { visible: last.visible }) : null
+        if (bounds) frames.get(next.groupId)?.setBounds(bounds)
       }
     },
     setMarquee(rect, keys) {
