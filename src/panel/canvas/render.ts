@@ -1,7 +1,8 @@
 // Keyed reconciliation of tiles, group frames and folder tiles (design §10.1). Elements are created
 // once per key and patched in place; DOM order = tab order = frames (creation order) → folders →
 // tiles in readingOrder. A drag is drawn as a preview over the stored layout and never written
-// until pointer.ts commits it (§8.1). Hover, clock and scroll only touch bubbles (`bubbles`).
+// until pointer.ts commits it (§8.1). A group drag leaves the group in place and draws a dotted
+// outline where it will land; the group moves when the drag is released. Hover, clock and scroll only touch bubbles (`bubbles`).
 import { FOLDER_H, FOLDER_MAX_AVATARS, FOLDER_W, TILE_H, TILE_W } from '../../constants'
 import { S } from '../../strings'
 import {
@@ -113,7 +114,9 @@ export function createRenderer(options: {
   let ghostKey: string | null = null
   const slot = el('div', { class: 'landing-slot', attrs: { 'aria-hidden': 'true' } })
   slot.hidden = true
-  const decorations = [marquee, ghost, slot]
+  const groupShadow = el('div', { class: 'group-shadow', attrs: { 'aria-hidden': 'true' } })
+  groupShadow.hidden = true
+  const decorations = [marquee, ghost, slot, groupShadow]
 
   let last: PanelState | null = null
   let preview: Preview | null = null
@@ -140,8 +143,32 @@ export function createRenderer(options: {
     }
   }
 
-  /** Mockup drag cues: the origin ghost and, over an expanded group, the landing slot. */
-  function drawCues(state: PanelState): void {
+  /** Where a dragged group would land: its frame (or folder tile) moved by the clamped delta. */
+  function groupShadowRect(state: PanelState, groupId: string, dx: number, dy: number): Rect | null {
+    const { layout, visible } = state
+    const group = layout.groups.find((g) => g.id === groupId)
+    if (!group) return null
+    const d = groupDelta(layout, groupId, dx, dy)
+    if (group.collapsed) return { x: group.anchor.x + d.x, y: group.anchor.y + d.y, w: FOLDER_W, h: FOLDER_H }
+    const bounds = groupBounds(layout, group, { visible })
+    return bounds ? { ...bounds, x: bounds.x + d.x, y: bounds.y + d.y } : null
+  }
+
+  function drawGroupShadow(rect: Rect | null): void {
+    if (rect) {
+      place(groupShadow, rect.x, rect.y)
+      const w = `${rect.w}px`
+      const h = `${rect.h}px`
+      if (groupShadow.style.width !== w) groupShadow.style.width = w
+      if (groupShadow.style.height !== h) groupShadow.style.height = h
+    }
+    if (groupShadow.hidden !== (rect === null)) groupShadow.hidden = rect === null
+  }
+
+  /** Mockup drag cues: the origin ghost and, over an expanded group, the landing slot; for a
+   *  group drag, the dotted outline of where it lands. */
+  function drawCues(state: PanelState, shadow: Rect | null): void {
+    drawGroupShadow(shadow)
     if (preview?.kind !== 'tile') {
       ghost.hidden = true
       slot.hidden = true
@@ -199,9 +226,9 @@ export function createRenderer(options: {
     const facts = focusFacts(state)
     const dragKey = preview?.kind === 'tile' ? preview.key : undefined
     const dropTarget = preview?.kind === 'tile' ? preview.target : null
-    const moving = preview?.kind === 'group' ? preview.groupId : null
-    const delta =
-      preview?.kind === 'group' ? groupDelta(layout, preview.groupId, preview.dx, preview.dy) : { x: 0, y: 0 }
+    // A group drag draws only its landing outline; the group itself stays put until release.
+    const shadow =
+      preview?.kind === 'group' ? groupShadowRect(state, preview.groupId, preview.dx, preview.dy) : null
     // A resize preview changes only that group's box.
     const framed =
       preview?.kind === 'resize' ? resizeGroup(layout, preview.groupId, preview.rect, visible) : layout
@@ -217,7 +244,6 @@ export function createRenderer(options: {
       if (group.collapsed) continue
       const bounds = groupBounds(framed, group, { visible, excludeKey: dragKey })
       if (!bounds) continue
-      const shifted = group.id === moving ? { ...bounds, x: bounds.x + delta.x, y: bounds.y + delta.y } : bounds
       let handle = frames.get(group.id)
       if (!handle) {
         handle = createFrame(group.id, options.groupActions)
@@ -226,12 +252,12 @@ export function createRenderer(options: {
       keep.frames.add(group.id)
       frameModels.push({
         handle,
-        bounds: shifted,
+        bounds,
         name: group.name,
         count: groupMembers(layout, group.id, visible).length,
         id: group.id
       })
-      extentRects.push(shifted)
+      extentRects.push(bounds)
       frameNodes.push(handle.root)
     }
 
@@ -246,8 +272,7 @@ export function createRenderer(options: {
         folders.set(group.id, handle)
       }
       keep.folders.add(group.id)
-      const x = group.anchor.x + (group.id === moving ? delta.x : 0)
-      const y = group.anchor.y + (group.id === moving ? delta.y : 0)
+      const { x, y } = group.anchor
       handle.update({
         name: group.name,
         count: members.length,
@@ -280,9 +305,6 @@ export function createRenderer(options: {
       if (preview?.kind === 'tile' && preview.key === key) {
         x = preview.x
         y = preview.y
-      } else if (moving !== null && p.groupId === moving) {
-        x += delta.x
-        y += delta.y
       }
       drawnAt.set(key, { x, y })
       const project = hasSnapshot ? state.projects.get(key) : undefined
@@ -347,6 +369,7 @@ export function createRenderer(options: {
       folders.delete(id)
     }
 
+    if (shadow) extentRects.push(shadow)
     const zoom = state.layout.viewport.zoom
     viewport.apply(zoom, viewport.extentOf(extentRects, zoom))
 
@@ -358,7 +381,7 @@ export function createRenderer(options: {
       t.model.bubble = bubbleFor(t.key, state, facts, view)
       t.handle.update(t.model)
     }
-    drawCues(state)
+    drawCues(state, shadow)
 
     arrange([...frameNodes, ...decorations, ...otherNodes])
   }
@@ -399,18 +422,7 @@ export function createRenderer(options: {
         }
         drawSlot(last.layout)
       } else if (next?.kind === 'group') {
-        const layout = last.layout
-        const group = layout.groups.find((g) => g.id === next.groupId)
-        if (!group) return
-        const d = groupDelta(layout, next.groupId, next.dx, next.dy)
-        for (const p of groupMembers(layout, next.groupId)) {
-          const key = keyString(p)
-          tiles.get(key)?.setPosition(p.x + d.x, p.y + d.y)
-          if (drawnAt.has(key)) drawnAt.set(key, { x: p.x + d.x, y: p.y + d.y })
-        }
-        const bounds = groupBounds(layout, group, { visible: last.visible })
-        if (bounds && !group.collapsed) frames.get(group.id)?.setPosition(bounds.x + d.x, bounds.y + d.y)
-        if (group.collapsed) folders.get(group.id)?.setPosition(group.anchor.x + d.x, group.anchor.y + d.y)
+        drawGroupShadow(groupShadowRect(last, next.groupId, next.dx, next.dy))
       } else if (next?.kind === 'resize') {
         const layout = resizeGroup(last.layout, next.groupId, next.rect, last.visible)
         const group = layout.groups.find((g) => g.id === next.groupId)

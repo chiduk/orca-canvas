@@ -538,6 +538,25 @@
   pointer-events: none;
 }
 
+/* A dragged group's landing spot; the group moves there on release. */
+.group-shadow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 2px dotted var(--orca-muted-foreground);
+  border-radius: 14px;
+  pointer-events: none;
+}
+
+.group-shadow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--orca-foreground);
+  opacity: 0.04;
+}
+
 /* --- floating: selection bar, menu, picker ------------------------------------------------ */
 
 .primary-button {
