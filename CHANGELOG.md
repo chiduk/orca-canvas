@@ -3,6 +3,12 @@
 Each release is a `vX.Y.Z` tag on `main`. The same notes are published as a GitHub Release on that
 tag.
 
+## 1.0.4 — 2026-12-19
+
+- **Talk:** messages between Claude Code sessions animate again. Claude Code now names a session
+  after its folder alone (`shop-web`, or `shop-web [6c5c11]`), and Project Canvas had only
+  recognised the older `shop-web-32` form, so those messages played nothing. Both forms work now.
+
 ## 1.0.3 — 2026-12-15
 
 - **Group drag:** while you drag a group, it stays in place and a dotted outline shows where it
