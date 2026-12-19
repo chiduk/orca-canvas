@@ -18,9 +18,10 @@
 // Claude Code sessions can also message each other directly with the `SendMessage` tool, which
 // Orca never sees. Its receiver reads the message without a tool call, so that message plays at
 // send time: the sender is the calling terminal, the receiver is the one local project whose folder
-// (or a workspace's folder) matches the session name in `to` — Claude Code names a session after
-// its folder plus a two-character suffix ("shop-web-32"). Only that folder part of `to` is kept;
-// the message is never read. No match, or several, and nothing plays.
+// (or a workspace's folder) matches the session name in `to`. Claude Code names a session after its
+// folder ("shop-web", verified live 2026-12-19); older versions added a two-character suffix
+// ("shop-web-32"). Either may carry a " [ref]". Only that folder part of `to` is kept; the message
+// is never read. No match, or several, and nothing plays.
 //
 // Hook handlers (onPrompt, onTool) are synchronous and only copy a few fields (X4, I9). Mapping
 // terminals to projects, cleaning the text and posting happen later, on a timer. Nothing here is
@@ -63,21 +64,28 @@ type Send = { terminalId: string | null; workspaceId: string | null; at: number 
 /** `prompt` is null for an arrival seen as a `check` call: its text is never read. */
 type Receive = { terminalId: string | null; workspaceId: string | null; prompt: string | null; at: number }
 
-/** A Claude Code `SendMessage` seen from its sender; `folder` is all that is kept of `to`. */
-type Direct = { terminalId: string | null; workspaceId: string | null; folder: string; at: number }
+/** A Claude Code `SendMessage` seen from its sender; `folders` is all that is kept of `to`. */
+type Direct = { terminalId: string | null; workspaceId: string | null; folders: readonly string[]; at: number }
 
 /** Claude Code's tool for messaging another session (`to` names it). */
 const SEND_MESSAGE_TOOL = 'SendMessage'
-/** A session name: its folder, a dash and two hex characters, optionally a ` [ref]`. */
-const SESSION_NAME = /^\s*(\S+?)-[0-9a-f]{2}(?:\s*\[[0-9a-z]+\])?\s*$/i
+/** A session name: one word (its folder), optionally followed by a ` [ref]`. */
+const SESSION_NAME = /^\s*(\S+?)(?:\s*\[[0-9a-z]+\])?\s*$/i
+/** The two-character suffix older Claude Code versions added to the folder ("shop-web-32"). */
+const OLD_SUFFIX = /^(.+)-[0-9a-f]{2}$/
 /** Longest `to` looked at. */
 const SESSION_NAME_MAX = 120
 
-/** The folder part of a Claude Code session name ("shop-web-32" → "shop-web"), lower-cased. */
-export function sessionFolder(to: unknown): string | null {
-  if (typeof to !== 'string' || to.length > SESSION_NAME_MAX) return null
+/** The folders a Claude Code session name may stand for, lower-cased, most likely first:
+ *  "shop-web [6c5c11]" → ["shop-web"]; "shop-web-32" → ["shop-web-32", "shop-web"]. The exact name
+ *  comes first, so a folder that ends in two hex characters ("foo-db") still matches itself. */
+export function sessionFolders(to: unknown): string[] {
+  if (typeof to !== 'string' || to.length > SESSION_NAME_MAX) return []
   const match = SESSION_NAME.exec(to)
-  return match ? match[1].toLowerCase() : null
+  if (!match) return []
+  const name = match[1].toLowerCase()
+  const old = OLD_SUFFIX.exec(name)
+  return old ? [name, old[1]] : [name]
 }
 
 /** Subcommands that send another agent a message (`orca orchestration --help`). */
@@ -240,7 +248,11 @@ export function createHookTalk(options: {
         else options.log?.('talk.direct to=skip reason=from_unmapped')
         continue
       }
-      const to = resolver.sessionProject(direct.folder)
+      let to: ProjectKey | null = null
+      for (const folder of direct.folders) {
+        to = resolver.sessionProject(folder)
+        if (to !== null) break
+      }
       if (to === null || sameProject(from, to)) {
         options.log?.(`talk.direct to=${to === null ? 'nomatch' : 'same'}`)
         continue
@@ -278,9 +290,9 @@ export function createHookTalk(options: {
       const where = { terminalId: idOf(event.terminalId), workspaceId: idOf(event.workspaceId) }
       if (event.tool === SEND_MESSAGE_TOOL) {
         // Only the folder part of `to` is copied; the message is not looked at.
-        const folder = isRecord(event.input) ? sessionFolder(event.input.to) : null
-        if (folder === null || (where.terminalId === null && where.workspaceId === null)) return
-        directs.push({ ...where, folder, at: clock.now() })
+        const folders = isRecord(event.input) ? sessionFolders(event.input.to) : []
+        if (folders.length === 0 || (where.terminalId === null && where.workspaceId === null)) return
+        directs.push({ ...where, folders, at: clock.now() })
         if (directs.length > TALK_PENDING_MAX) directs.shift()
         schedule(0)
         return

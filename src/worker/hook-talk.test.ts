@@ -2,7 +2,7 @@ import { assert, test } from 'orca/testing'
 import { MESSAGE_MAX_CHARS, TALK_CHECK_WINDOW_MS, TALK_PAIR_WINDOW_MS, TALK_PENDING_MAX, TALK_RESOLVE_WAIT_MS } from '../constants'
 import type { TalkEvent } from '../protocol'
 import type { ProjectKey } from '../shared/canvas-model'
-import { createHookTalk, isOrchestrationCheck, isOrchestrationSend, sessionFolder, talkText } from './hook-talk'
+import { createHookTalk, isOrchestrationCheck, isOrchestrationSend, sessionFolders, talkText } from './hook-talk'
 import { FakeClock } from './testing/fake'
 
 const A: ProjectKey = { hostId: 'local', projectId: 'a' }
@@ -159,6 +159,21 @@ test('a SendMessage plays at send time, from the calling terminal to the session
   assert.equal(t.talk.waiting.sends, 0, 'its body is not taken for an orchestration send')
 })
 
+test('a SendMessage to a bare session name (current Claude Code) or a name with a ref plays', async () => {
+  for (const to of ['proj-b', 'proj-b [0384ec]', 'Proj-B']) {
+    const t = setup()
+    t.talk.onTool(direct('tA', to))
+    await t.clock.advance(0)
+    assert.equal(t.events.length, 1, to)
+    assert.deepEqual(t.events[0].to, B, to)
+  }
+  // A folder that itself ends in two hex characters matches itself before the old-suffix guess.
+  const db = setup({ folders: { 'shop-db': B, shop: A }, terminals: { tC: { hostId: 'local', projectId: 'c' } } })
+  db.talk.onTool(direct('tC', 'shop-db'))
+  await db.clock.advance(0)
+  assert.deepEqual(db.events[0].to, B)
+})
+
 test('a SendMessage to an unknown, ambiguous or same-project session plays nothing', async () => {
   const t = setup()
   t.talk.onTool(direct('tA', 'proj-c-32'))
@@ -187,13 +202,14 @@ test('a SendMessage from a terminal not mapped yet waits for it', async () => {
 })
 
 test('session names give their folder part', () => {
-  assert.equal(sessionFolder('shop-web-32'), 'shop-web')
-  assert.equal(sessionFolder('Shop-Design-0d [6c5c11]'), 'shop-design')
-  assert.equal(sessionFolder('api-7e'), 'api')
-  assert.equal(sessionFolder('shop-web'), null, 'a Remote Control name has no suffix')
-  assert.equal(sessionFolder('badges-impl-1'), null)
-  assert.equal(sessionFolder('x'.repeat(200) + '-32'), null)
-  assert.equal(sessionFolder(null), null)
+  assert.deepEqual(sessionFolders('market-api'), ['market-api'], 'current Claude Code: the bare folder')
+  assert.deepEqual(sessionFolders('Market-API [0384ec]'), ['market-api'])
+  assert.deepEqual(sessionFolders('shop-web-32'), ['shop-web-32', 'shop-web'], 'older suffix: exact name first')
+  assert.deepEqual(sessionFolders('Shop-Design-0d [6c5c11]'), ['shop-design-0d', 'shop-design'])
+  assert.deepEqual(sessionFolders('badges-impl-1'), ['badges-impl-1'])
+  assert.deepEqual(sessionFolders('Goods screen mock-up'), [], 'a renamed title is not a folder')
+  assert.deepEqual(sessionFolders('x'.repeat(200)), [])
+  assert.deepEqual(sessionFolders(null), [])
 })
 
 test('no send, two sends, or a send outside the window leave the sender unknown', async () => {
